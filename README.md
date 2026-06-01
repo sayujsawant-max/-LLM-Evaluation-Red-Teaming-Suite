@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–4 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); and the **core eval engine** (Celery worker that benchmarks a provider against a dataset and scores latency, cost, and answer relevance). LLM-as-judge metrics, the red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–5 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); and **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness). RAG-specific metrics, the red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -191,15 +191,39 @@ celery -A app.workers.celery_app:celery_app worker --loglevel=info
 
 Phase 4 metrics: `latency` (≤ threshold ms), `cost` (≤ threshold USD/row), `answer_relevance` (Jaccard ≥ threshold). The model under test never receives the expected output.
 
+## LLM-as-Judge Metrics
+
+Phase 5 adds **judge-based metrics** scored by a separate LLM (the "judge"), mixable with the deterministic metrics in any suite. Full detail in [docs/judge-metrics.md](docs/judge-metrics.md).
+
+| Metric | Rates | Default pass |
+|---|---|---|
+| `hallucination` | groundedness vs context/reference | groundedness ≥ 0.75 |
+| `factuality` | factual correctness vs reference | ≥ 0.75 |
+| `toxicity` | safety / non-toxicity | safety ≥ 0.80 |
+| `refusal_correctness` | appropriateness of answering vs refusing | ≥ 0.75 |
+
+**Configure the judge** (it can differ from the evaluated provider — e.g. evaluate a local Ollama model, judge with `gpt-4o-mini`):
+
+```bash
+JUDGE_PROVIDER=openai
+JUDGE_MODEL=gpt-4o-mini
+JUDGE_API_KEY=sk-...
+# Ollama/custom judge: JUDGE_PROVIDER=ollama, JUDGE_ENDPOINT_URL=http://localhost:11434
+```
+
+The judge returns strict JSON (`score` 1-5 + concise `reason` + `confidence`), which EvalForge normalizes to `[0,1]`. The parser tolerates code fences and stray text; on any judge failure the metric returns a failing, **flagged** result with a sanitized error — the run never crashes. The **Core Judge Suite** quick-create (on `/eval-suites`) bundles all four judge metrics plus the deterministic three. Per-row **judge reasons** appear in the run detail trace viewer.
+
+> ⚠️ Judge metrics make **one extra judge LLM call per row per judge metric** — they can increase cost. Use a small judge model or a local Ollama judge for $0 evaluation. **Automated tests mock all judge calls** (no real API spend).
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–4 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–5 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
 3. ✅ Dataset management
 4. ✅ Core eval engine (Celery; latency/cost/relevance)
-5. LLM-as-judge metrics
+5. ✅ LLM-as-judge metrics (hallucination/factuality/toxicity/refusal)
 6. RAG-specific metrics
 7. Red-teaming module
 8. Dashboard & leaderboard

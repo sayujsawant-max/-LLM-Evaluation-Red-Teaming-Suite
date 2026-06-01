@@ -57,10 +57,17 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
-    # --- Secrets used in later phases (declared now so config is stable) ---
+    # --- Encryption (provider API keys at rest) ---
     ENCRYPTION_KEY: str = "change-me"
+
+    # --- LLM-as-judge model (Phase 5). Separate from the evaluated provider. ---
+    JUDGE_PROVIDER: str = "openai"  # openai | anthropic | gemini | ollama | custom
     JUDGE_MODEL: str = "gpt-4o-mini"
     JUDGE_API_KEY: str = ""
+    JUDGE_ENDPOINT_URL: str = ""  # base URL for Ollama / custom judge endpoints
+    JUDGE_TEMPERATURE: float = 0.0
+    JUDGE_TIMEOUT_SECONDS: int = 60
+    JUDGE_MAX_RETRIES: int = 2
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

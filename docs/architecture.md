@@ -62,6 +62,16 @@ written to `dataset_rows`. Versioning forks a dataset into an immutable snapshot
 
 **Dataset flow:** `upload → validate → store file → insert rows → preview/version`.
 
+### LLM-as-judge subsystem _(Phase 5 — implemented)_
+`app/services/judge/` provides a judge model abstraction (`LLMJudge`) configured
+independently of the evaluated provider (`JUDGE_*` env vars). Judge metrics
+(`hallucination`, `factuality`, `toxicity`, `refusal_correctness`) extend the
+Phase 4 `Metric` base and are mixable with deterministic metrics in a suite.
+G-Eval-style prompts ask the judge for strict JSON (`score` 1-5 + `reason`); a
+robust parser tolerates fences/stray text; failures fall back safely (flagged
+result, sanitized error) without aborting the run. See
+[judge-metrics.md](judge-metrics.md).
+
 ### Database (PostgreSQL 15)
 Accessed through **async SQLAlchemy 2.0** (`asyncpg`). The full 13-table schema
 (organizations, users, provider_configs, datasets, dataset_rows, eval_suites,

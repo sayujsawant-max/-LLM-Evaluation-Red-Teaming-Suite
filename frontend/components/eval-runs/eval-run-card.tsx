@@ -20,6 +20,20 @@ function relevance(run: EvalRun): string {
   return v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`;
 }
 
+function hasHallucination(run: EvalRun): boolean {
+  return run.aggregate_scores?.hallucination_rate != null;
+}
+
+function hallucinationRate(run: EvalRun): string {
+  const v = run.aggregate_scores?.hallucination_rate;
+  return v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`;
+}
+
+function passRate(run: EvalRun): string {
+  const v = run.aggregate_scores?.pass_rate;
+  return v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`;
+}
+
 function cost(run: EvalRun): string {
   const v = run.cost_usd ?? run.aggregate_scores?.total_cost_usd;
   const n = typeof v === "string" ? Number(v) : v;
@@ -46,13 +60,15 @@ export function EvalRunCard({ run, onCancel }: EvalRunCardProps) {
 
         <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
           <div>
-            <p className="text-muted-foreground">Relevance</p>
-            <p className="font-semibold">{relevance(run)}</p>
+            <p className="text-muted-foreground">Pass rate</p>
+            <p className="font-semibold">{passRate(run)}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Latency</p>
+            <p className="text-muted-foreground">
+              {hasHallucination(run) ? "Halluc. rate" : "Relevance"}
+            </p>
             <p className="font-semibold">
-              {run.avg_latency_ms ? `${run.avg_latency_ms} ms` : "—"}
+              {hasHallucination(run) ? hallucinationRate(run) : relevance(run)}
             </p>
           </div>
           <div>
@@ -60,6 +76,13 @@ export function EvalRunCard({ run, onCancel }: EvalRunCardProps) {
             <p className="font-semibold">{cost(run)}</p>
           </div>
         </div>
+
+        {(run.aggregate_scores?.flagged_count ?? 0) > 0 && (
+          <p className="mt-2 text-xs text-[hsl(var(--warning))]">
+            {run.aggregate_scores.flagged_count} flagged row
+            {run.aggregate_scores.flagged_count === 1 ? "" : "s"}
+          </p>
+        )}
 
         <div className="mt-auto flex items-center gap-2 pt-4">
           <Link href={`/eval-runs/${run.id}`}>

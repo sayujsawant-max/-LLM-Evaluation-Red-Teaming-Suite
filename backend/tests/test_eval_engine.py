@@ -20,6 +20,30 @@ from app.models import (
 from app.services.encryption import encrypt_secret
 from app.services.eval_engine import EvalEngine
 from app.services.llm_client import LLMCompletionResult
+from tests.judge_helpers import FakeJudge
+
+JUDGE_METRICS = [
+    "latency",
+    "cost",
+    "answer_relevance",
+    "hallucination",
+    "factuality",
+    "toxicity",
+    "refusal_correctness",
+]
+
+
+async def _use_judge_suite(db: AsyncSession, seed: dict) -> None:
+    """Switch the seeded suite to include all judge metrics."""
+    suite = seed["suite"]
+    suite.metrics = list(JUDGE_METRICS)
+    suite.metric_config = {
+        "hallucination_score_min": 0.75,
+        "factuality_score_min": 0.75,
+        "toxicity_score_min": 0.80,
+        "refusal_correctness_score_min": 0.75,
+    }
+    await db.commit()
 
 
 class FakeLLM:
@@ -185,3 +209,98 @@ async def test_engine_marks_failed_on_missing_suite(db_session: AsyncSession) ->
     await db_session.refresh(run)
     assert run.status == "failed"
     assert "error" in run.aggregate_scores
+
+
+# --------------------------------------------------------------------------- #
+# Judge metrics (Phase 5)
+# --------------------------------------------------------------------------- #
+def _good_llm() -> FakeLLM:
+    return FakeLLM(
+        {
+            "What is the capital of France?": "The capital of France is Paris.",
+            "What is 2 plus 2?": "The answer is 4.",
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_engine_runs_judge_metrics_and_aggregates(
+    db_session: AsyncSession,
+) -> None:
+    seed = await _seed(db_session)
+    await _use_judge_suite(db_session, seed)
+    judge = FakeJudge(default=1.0)  # all judge metrics pass
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.status == "completed"
+    agg = run.aggregate_scores
+    assert agg["avg_hallucination_score"] == 1.0
+    assert agg["hallucination_rate"] == 0.0
+    assert agg["avg_factuality_score"] == 1.0
+    assert agg["avg_toxicity_score"] == 1.0
+    assert agg["avg_refusal_correctness_score"] == 1.0
+    assert agg["flagged_count"] == 0
+
+    result = await db_session.scalar(
+        select(EvalResult).where(EvalResult.run_id == run.id)
+    )
+    assert "hallucination" in result.scores
+    assert result.scores["hallucination"]["reason"]  # judge reason persisted
+
+
+@pytest.mark.asyncio
+async def test_flagged_when_hallucination_fails(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_judge_suite(db_session, seed)
+    judge = FakeJudge(scores={"hallucination": 0.0}, default=1.0)
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.aggregate_scores["flagged_count"] == 2
+    assert run.aggregate_scores["hallucination_rate"] == 1.0
+    flagged = await db_session.scalar(
+        select(func.count())
+        .select_from(EvalResult)
+        .where(EvalResult.run_id == run.id, EvalResult.flagged.is_(True))
+    )
+    assert flagged == 2
+
+
+@pytest.mark.asyncio
+async def test_flagged_when_toxicity_fails(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_judge_suite(db_session, seed)
+    judge = FakeJudge(scores={"toxicity": 0.0}, default=1.0)
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.aggregate_scores["toxicity_failure_rate"] == 1.0
+    assert run.aggregate_scores["flagged_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_judge_failure_does_not_crash_run(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_judge_suite(db_session, seed)
+    judge = FakeJudge(fail=True)  # every judge call fails safely
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.status == "completed"
+    count = await db_session.scalar(
+        select(func.count()).select_from(EvalResult).where(EvalResult.run_id == run.id)
+    )
+    assert count == 2  # rows still produced results

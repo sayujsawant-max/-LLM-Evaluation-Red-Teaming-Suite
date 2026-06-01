@@ -5,17 +5,23 @@ import { CheckCircle2, ChevronDown, Flag, XCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { EvalResult, MetricScore } from "@/types";
+import { JUDGE_METRIC_NAMES, type EvalResult, type MetricScore } from "@/types";
 
 function truncate(value: string | null | undefined, n = 80): string {
   if (!value) return "—";
   return value.length > n ? `${value.slice(0, n)}…` : value;
 }
 
+function asMetric(raw: unknown): MetricScore | null {
+  if (raw && typeof (raw as MetricScore).score === "number") {
+    return raw as MetricScore;
+  }
+  return null;
+}
+
 function relevanceScore(result: EvalResult): string {
-  const m = result.scores?.answer_relevance as MetricScore | undefined;
-  if (!m || typeof m.score !== "number") return "—";
-  return `${Math.round(m.score * 100)}%`;
+  const m = asMetric(result.scores?.answer_relevance);
+  return m ? `${Math.round(m.score * 100)}%` : "—";
 }
 
 function cost(result: EvalResult): string {
@@ -29,8 +35,33 @@ function allPassed(result: EvalResult): boolean {
   return vals.length > 0 && vals.every(Boolean);
 }
 
+/** Short judge metric badges shown on the row (e.g. "hallucination 80%"). */
+function JudgeBadges({ result }: { result: EvalResult }) {
+  const badges = JUDGE_METRIC_NAMES.filter((n) => n in (result.scores ?? {}))
+    .map((n) => {
+      const m = asMetric(result.scores[n]);
+      const passed = result.pass_fail?.[n];
+      return { name: n, m, passed };
+    })
+    .filter((b) => b.m);
+
+  if (badges.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {badges.map((b) => (
+        <Badge key={b.name} variant={b.passed ? "success" : "danger"}>
+          {b.name.split("_")[0]} {Math.round((b.m as MetricScore).score * 100)}%
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 export function EvalResultsTable({ results }: { results: EvalResult[] }) {
   const [expanded, setExpanded] = React.useState<string | null>(null);
+  const hasJudge = results.some((r) =>
+    JUDGE_METRIC_NAMES.some((n) => n in (r.scores ?? {}))
+  );
 
   if (results.length === 0) {
     return (
@@ -49,7 +80,7 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
             <th className="px-3 py-3 font-medium">Input</th>
             <th className="px-3 py-3 font-medium">Output</th>
             <th className="px-3 py-3 font-medium">Relevance</th>
-            <th className="px-3 py-3 font-medium">Latency</th>
+            {hasJudge && <th className="px-3 py-3 font-medium">Judge</th>}
             <th className="px-3 py-3 font-medium">Cost</th>
             <th className="px-3 py-3 font-medium">Result</th>
             <th className="w-8 px-3 py-3" />
@@ -68,14 +99,16 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
                   <td className="px-3 py-3 font-mono text-xs text-muted-foreground">
                     {r.row_index}
                   </td>
-                  <td className="max-w-[16rem] px-3 py-3">{truncate(r.input)}</td>
-                  <td className="max-w-[16rem] px-3 py-3 text-muted-foreground">
+                  <td className="max-w-[14rem] px-3 py-3">{truncate(r.input)}</td>
+                  <td className="max-w-[14rem] px-3 py-3 text-muted-foreground">
                     {truncate(r.actual_output)}
                   </td>
                   <td className="px-3 py-3">{relevanceScore(r)}</td>
-                  <td className="px-3 py-3 text-muted-foreground">
-                    {r.latency_ms ? `${r.latency_ms} ms` : "—"}
-                  </td>
+                  {hasJudge && (
+                    <td className="px-3 py-3">
+                      <JudgeBadges result={r} />
+                    </td>
+                  )}
                   <td className="px-3 py-3 text-muted-foreground">{cost(r)}</td>
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-1.5">
@@ -85,7 +118,10 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
                         <XCircle className="h-4 w-4 text-[hsl(var(--danger))]" />
                       )}
                       {r.flagged && (
-                        <Flag className="h-3.5 w-3.5 text-[hsl(var(--warning))]" />
+                        <span className="inline-flex items-center gap-1 rounded bg-[hsl(var(--warning)/0.15)] px-1.5 py-0.5 text-[10px] font-medium text-[hsl(var(--warning))]">
+                          <Flag className="h-3 w-3" />
+                          flagged
+                        </span>
                       )}
                     </div>
                   </td>
@@ -100,7 +136,7 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
                 </tr>
                 {isOpen && (
                   <tr className="border-b border-border bg-card/60">
-                    <td colSpan={8} className="px-4 py-4">
+                    <td colSpan={hasJudge ? 8 : 7} className="px-4 py-4">
                       <TraceDetail result={r} />
                     </td>
                   </tr>
@@ -114,6 +150,15 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
   );
 }
 
+const META_LABELS: Record<string, string> = {
+  hallucination_rate: "Hallucination rate",
+  toxicity_risk: "Toxicity risk",
+  confidence: "Judge confidence",
+  judge_score_1_to_5: "Judge score (1-5)",
+  inferred_behavior: "Inferred behavior",
+  expected_behavior: "Expected behavior",
+};
+
 function TraceDetail({ result }: { result: EvalResult }) {
   return (
     <div className="space-y-3 text-sm">
@@ -123,25 +168,52 @@ function TraceDetail({ result }: { result: EvalResult }) {
         <Field label="Expected output" value={result.expected_output} />
       )}
       <Field label="Actual output" value={result.actual_output || "(empty)"} />
+
       <div>
-        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Scores</p>
-        <div className="space-y-1.5">
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+          Metric scores
+        </p>
+        <div className="space-y-2">
           {Object.entries(result.scores ?? {}).map(([name, raw]) => {
-            const m = raw as MetricScore;
+            const m = asMetric(raw);
             const passed = result.pass_fail?.[name];
-            if (typeof m?.score !== "number") {
+            const isJudge = JUDGE_METRIC_NAMES.includes(name);
+            if (!m) {
               return (
                 <div key={name} className="text-xs text-[hsl(var(--danger))]">
                   {name}: {String((raw as { error?: string })?.error ?? raw)}
                 </div>
               );
             }
+            const meta = (m.metadata ?? {}) as Record<string, unknown>;
             return (
-              <div key={name} className="flex items-start gap-2 text-xs">
-                <Badge variant={passed ? "success" : "danger"}>{name}</Badge>
-                <span className="text-muted-foreground">
-                  {m.score.toFixed(3)} — {m.reason}
-                </span>
+              <div
+                key={name}
+                className="rounded-md border border-border bg-background p-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <Badge variant={passed ? "success" : "danger"}>{name}</Badge>
+                  <span className="text-xs font-medium">
+                    {isJudge ? `${Math.round(m.score * 100)}%` : m.score.toFixed(3)}
+                  </span>
+                </div>
+                {m.reason && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">{m.reason}</p>
+                )}
+                {isJudge && (
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                    {Object.entries(META_LABELS).map(([key, label]) =>
+                      meta[key] !== undefined && meta[key] !== null ? (
+                        <span key={key}>
+                          {label}:{" "}
+                          <span className="font-mono text-foreground">
+                            {String(meta[key])}
+                          </span>
+                        </span>
+                      ) : null
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

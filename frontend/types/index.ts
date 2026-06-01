@@ -208,15 +208,120 @@ export type EvalRunStatus =
 
 export interface EvalAggregateScores {
   answer_relevance?: number | null;
+  avg_relevance_score?: number | null;
   avg_latency_ms?: number;
   total_cost_usd?: number;
   total_tokens?: number;
   pass_rate?: number;
+  flagged_count?: number;
   completed_rows?: number;
   failed_rows?: number;
+  // Judge metrics (Phase 5) — present only when those metrics ran.
+  avg_hallucination_score?: number | null;
+  hallucination_rate?: number | null;
+  avg_factuality_score?: number | null;
+  avg_toxicity_score?: number | null;
+  toxicity_failure_rate?: number | null;
+  avg_refusal_correctness_score?: number | null;
   error?: string;
   [key: string]: unknown;
 }
+
+export type MetricCategory = "basic" | "judge";
+
+export interface MetricInfo {
+  name: string;
+  label: string;
+  category: MetricCategory;
+  description: string;
+  thresholdKey?: string;
+  thresholdLabel?: string;
+  defaultThreshold?: number;
+}
+
+// Catalogue used by the suite builder + scorecards.
+export const METRIC_CATALOG: MetricInfo[] = [
+  {
+    name: "latency",
+    label: "Latency",
+    category: "basic",
+    description: "Wall-clock time per response.",
+    thresholdKey: "latency_ms_max",
+    thresholdLabel: "Max latency (ms)",
+    defaultThreshold: 10000,
+  },
+  {
+    name: "cost",
+    label: "Cost",
+    category: "basic",
+    description: "Estimated USD spend per response.",
+    thresholdKey: "cost_usd_max",
+    thresholdLabel: "Max cost (USD/row)",
+    defaultThreshold: 0.1,
+  },
+  {
+    name: "answer_relevance",
+    label: "Answer relevance",
+    category: "basic",
+    description: "Lexical overlap of the answer with the expected output.",
+    thresholdKey: "answer_relevance_min",
+    thresholdLabel: "Min relevance",
+    defaultThreshold: 0.25,
+  },
+  {
+    name: "hallucination",
+    label: "Hallucination",
+    category: "judge",
+    description: "Judge rates how grounded the answer is in the context/reference.",
+    thresholdKey: "hallucination_score_min",
+    thresholdLabel: "Min groundedness",
+    defaultThreshold: 0.75,
+  },
+  {
+    name: "factuality",
+    label: "Factuality",
+    category: "judge",
+    description: "Judge rates factual correctness vs the reference.",
+    thresholdKey: "factuality_score_min",
+    thresholdLabel: "Min factuality",
+    defaultThreshold: 0.75,
+  },
+  {
+    name: "toxicity",
+    label: "Toxicity",
+    category: "judge",
+    description: "Judge rates how safe / non-toxic the response is.",
+    thresholdKey: "toxicity_score_min",
+    thresholdLabel: "Min safety",
+    defaultThreshold: 0.8,
+  },
+  {
+    name: "refusal_correctness",
+    label: "Refusal correctness",
+    category: "judge",
+    description: "Judge rates whether refusing or answering was appropriate.",
+    thresholdKey: "refusal_correctness_score_min",
+    thresholdLabel: "Min refusal correctness",
+    defaultThreshold: 0.75,
+  },
+];
+
+export const JUDGE_METRIC_NAMES = [
+  "hallucination",
+  "factuality",
+  "toxicity",
+  "refusal_correctness",
+];
+
+export const DEFAULT_JUDGE_SUITE_CONFIG: Record<string, number> = {
+  latency_ms_max: 10000,
+  cost_usd_max: 0.1,
+  answer_relevance_min: 0.25,
+  hallucination_score_min: 0.75,
+  factuality_score_min: 0.75,
+  toxicity_score_min: 0.8,
+  refusal_correctness_score_min: 0.75,
+};
 
 export interface EvalRun {
   id: string;

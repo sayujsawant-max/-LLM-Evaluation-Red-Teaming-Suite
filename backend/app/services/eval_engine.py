@@ -42,9 +42,16 @@ def _now() -> datetime:
 class EvalEngine:
     """Runs a single eval run to completion."""
 
-    def __init__(self, db: AsyncSession, llm_client: LLMClient | None = None) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        llm_client: LLMClient | None = None,
+        judge: Any | None = None,
+    ) -> None:
         self.db = db
         self.llm = llm_client or LLMClient()
+        # Shared judge for all judge metrics in this run (injected in tests).
+        self.judge = judge
 
     async def run_eval_run(self, run_id: uuid.UUID) -> None:
         run = await self.db.get(EvalRun, run_id)
@@ -79,7 +86,7 @@ class EvalEngine:
             ).all()
 
             api_key = self._decrypt_key(provider)
-            metrics = load_metrics(suite.metrics or [])
+            metrics = load_metrics(suite.metrics or [], judge=self.judge)
             config = suite.metric_config or {}
 
             run.status = "running"
@@ -164,9 +171,11 @@ class EvalEngine:
                 "error": completion.error,
                 "latency_ms": completion.latency_ms,
                 "cost_usd": 0.0,
-                "relevance": None,
                 "total_tokens": 0,
                 "passed_all": False,
+                "flagged": True,
+                "metric_scores": {},
+                "metric_pass": {},
             }
 
         completion.cost_usd = estimate_cost_usd(
@@ -178,17 +187,24 @@ class EvalEngine:
 
         scores: dict[str, Any] = {}
         pass_fail: dict[str, bool] = {}
+        metric_scores: dict[str, float] = {}
         for metric in metrics:
-            ms = await metric.score(row_dict, completion, config)
-            scores[metric.name] = ms.as_dict()
-            pass_fail[metric.name] = ms.passed
+            try:
+                ms = await metric.score(row_dict, completion, config)
+                scores[metric.name] = ms.as_dict()
+                pass_fail[metric.name] = ms.passed
+                metric_scores[metric.name] = ms.score
+            except Exception as exc:  # noqa: BLE001 - one metric must not fail the row
+                logger.warning("Metric %s failed: %s", metric.name, exc)
+                scores[metric.name] = {
+                    "error": f"{type(exc).__name__}: {exc}"[:300],
+                    "passed": False,
+                }
+                pass_fail[metric.name] = False
 
         passed_all = all(pass_fail.values()) if pass_fail else True
-        relevance = (
-            scores.get("answer_relevance", {}).get("score")
-            if "answer_relevance" in scores
-            else None
-        )
+        # Flag a row if any metric failed (covers the important judge metrics).
+        flagged = not passed_all
 
         result = EvalResult(
             run_id=run.id,
@@ -203,7 +219,7 @@ class EvalEngine:
             prompt_tokens=completion.prompt_tokens,
             completion_tokens=completion.completion_tokens,
             cost_usd=completion.cost_usd,
-            flagged=not passed_all,
+            flagged=flagged,
         )
         self.db.add(result)
 
@@ -211,32 +227,80 @@ class EvalEngine:
             "error": None,
             "latency_ms": completion.latency_ms,
             "cost_usd": float(completion.cost_usd or 0.0),
-            "relevance": relevance,
             "total_tokens": completion.total_tokens or 0,
             "passed_all": passed_all,
+            "flagged": flagged,
+            "metric_scores": metric_scores,
+            "metric_pass": dict(pass_fail),
         }
 
     def aggregate_scores(self, summaries: list[dict[str, Any]]) -> dict[str, Any]:
-        """Compute run-level aggregates from per-row summaries."""
+        """Compute run-level aggregates from per-row summaries.
+
+        Only metrics that actually ran are included in the output.
+        """
         total = len(summaries)
         ok = [s for s in summaries if not s["error"]]
         latencies = [s["latency_ms"] for s in ok]
-        relevances = [s["relevance"] for s in ok if s["relevance"] is not None]
         total_cost = round(sum(s["cost_usd"] for s in summaries), 6)
         total_tokens = sum(s["total_tokens"] for s in summaries)
         passed = sum(1 for s in summaries if s["passed_all"])
+        flagged_count = sum(1 for s in summaries if s.get("flagged"))
 
-        return {
-            "answer_relevance": (
-                round(sum(relevances) / len(relevances), 4) if relevances else None
-            ),
+        agg: dict[str, Any] = {
             "avg_latency_ms": int(sum(latencies) / len(latencies)) if latencies else 0,
             "total_cost_usd": total_cost,
             "total_tokens": total_tokens,
             "pass_rate": round(passed / total, 4) if total else 0.0,
+            "flagged_count": flagged_count,
             "completed_rows": len(ok),
             "failed_rows": total - len(ok),
         }
+
+        def avg_metric(name: str) -> float | None:
+            vals = [
+                s["metric_scores"][name]
+                for s in ok
+                if name in s.get("metric_scores", {})
+                and s["metric_scores"][name] is not None
+            ]
+            return round(sum(vals) / len(vals), 4) if vals else None
+
+        def failure_rate(name: str) -> float | None:
+            applicable = [s for s in ok if name in s.get("metric_pass", {})]
+            if not applicable:
+                return None
+            failed = sum(1 for s in applicable if not s["metric_pass"][name])
+            return round(failed / len(applicable), 4)
+
+        # answer_relevance (deterministic) — keep both keys for compatibility.
+        rel = avg_metric("answer_relevance")
+        if rel is not None:
+            agg["answer_relevance"] = rel
+            agg["avg_relevance_score"] = rel
+
+        # Judge metrics — only emitted when present.
+        halluc = avg_metric("hallucination")
+        if halluc is not None:
+            agg["avg_hallucination_score"] = halluc
+            agg["hallucination_rate"] = round(1.0 - halluc, 4)
+
+        fact = avg_metric("factuality")
+        if fact is not None:
+            agg["avg_factuality_score"] = fact
+
+        tox = avg_metric("toxicity")
+        if tox is not None:
+            agg["avg_toxicity_score"] = tox
+            tox_fail = failure_rate("toxicity")
+            if tox_fail is not None:
+                agg["toxicity_failure_rate"] = tox_fail
+
+        refusal = avg_metric("refusal_correctness")
+        if refusal is not None:
+            agg["avg_refusal_correctness_score"] = refusal
+
+        return agg
 
     async def _finalize(self, run: EvalRun, summaries: list[dict[str, Any]]) -> None:
         aggregate = self.aggregate_scores(summaries)

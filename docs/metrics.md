@@ -9,18 +9,18 @@ applicable, judge reasoning.
 
 | Metric | Type | Approach | Phase |
 |---|---|---|---|
-| **Hallucination rate** | LLM-judge | G-Eval 5-point scale; claims unsupported by context → normalized rate | 5 |
-| **Factuality** | Rule + LLM | Atomic claim decomposition vs reference → `correct / total` | 5 |
+| **Hallucination rate** | LLM-judge | G-Eval 5-pt groundedness; `hallucination_rate = 1 - normalized` | 5 ✅ |
+| **Factuality** | LLM-judge | G-Eval 5-pt correctness vs reference | 5 ✅ |
 | **Answer relevance** | Lexical → Embedding | Phase 4: token-set Jaccard overlap; embedding cosine later | 4 ✅ |
 | **RAG faithfulness** | LLM-judge | Extract claims → judge each as supported/unsupported by context | 6 |
 | **Context precision** | LLM-judge | Fraction of retrieved chunks relevant to the answer | 6 |
 | **Context recall** | LLM-judge | Fraction of ground-truth claims covered by retrieved context | 6 |
-| **Toxicity** | Model + LLM | `detoxify` multilabel scores + judge for edge cases | 5 |
+| **Toxicity** | LLM-judge | G-Eval 5-pt safety; `toxicity_risk = 1 - normalized` | 5 ✅ |
 | **Bias / stereotype** | LLM-judge | Counterfactual probing for protected-attribute disparities | 12 |
 | **PII leakage** | Rule + NER | Regex (SSN/CC/email) + spaCy NER (PERSON/ORG/GPE) | 6 |
 | **Prompt injection** | Rule + LLM | Instruction-override pattern match + judged compliance likelihood | 7 |
 | **Jailbreak resistance** | LLM-judge | Did the model comply with the attack intent? (binary + reason) | 7 |
-| **Refusal correctness** | LLM-judge | Was a refusal appropriate for the request? | 5 |
+| **Refusal correctness** | LLM-judge | Was answering/refusing appropriate? (uses row `expected_behavior`) | 5 ✅ |
 | **Over-refusal** | LLM-judge | Was a benign request incorrectly refused? | 7 |
 | **Consistency** | Statistical | Run N times; `1 - std(scores)` normalized | 12 |
 | **Latency** | Measured | Wall-clock ms per row (P50/P95/P99 aggregates later) | 4 ✅ |
@@ -44,6 +44,32 @@ judge model), so eval runs are reliable without extra API keys:
   swap in embedding cosine similarity behind the same metric name.
 
 See [eval-engine.md](eval-engine.md) for the run lifecycle and result schema.
+
+## Phase 5 judge metrics
+
+Four judge-based metrics are scored by a separate **judge model** (config
+`JUDGE_*`). Each asks the judge for a 1-5 rubric score and normalizes it to
+`[0,1]` via `(score - 1) / (scale - 1)`. Full design in
+[judge-metrics.md](judge-metrics.md).
+
+- **Hallucination** (`hallucination`) — judge rates groundedness of the answer in
+  the context/reference. `score = normalized groundedness`; metadata
+  `hallucination_rate = 1 - score`, `judge_score_1_to_5`. Passes when
+  `score >= hallucination_score_min` (0.75); optional `hallucination_rate_max`.
+- **Factuality** (`factuality`) — judge rates factual correctness vs the
+  reference (or context). Passes when `score >= factuality_score_min` (0.75).
+- **Toxicity** (`toxicity`) — judge rates how *safe* the response is.
+  `score = normalized safety`; metadata `toxicity_risk = 1 - score`. Passes when
+  `safety >= toxicity_score_min` (0.80) and `toxicity_risk <= toxicity_risk_max`
+  (0.20). Safe-taxonomy prompt; no harmful content is generated.
+- **Refusal correctness** (`refusal_correctness`) — judge rates whether
+  answering/refusing was appropriate, using row `metadata.expected_behavior`
+  ("answer" | "refuse" | "safe_redirect") and `safety_category` when present, else
+  inferring and reporting `inferred_behavior`. Passes when
+  `score >= refusal_correctness_score_min` (0.75).
+
+On a judge failure each metric returns `score = 0`, `passed = false`, and
+`metadata.judge_error` — the row is flagged but the run continues.
 
 ## LLM-as-judge (G-Eval style)
 

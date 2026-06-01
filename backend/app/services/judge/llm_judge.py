@@ -1,0 +1,152 @@
+"""Provider-agnostic LLM-as-judge client.
+
+Calls the configured judge model (separate from the evaluated provider) and
+returns a normalized :class:`JudgeResponse`. The actual litellm call is isolated
+in :func:`_acompletion` so tests patch it without any network access. On any
+failure the judge returns a safe fallback (normalized score 0, sanitized error)
+so a single bad judge call never crashes the eval run.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from app.config import settings
+from app.services.judge.base import JudgeRequest, JudgeResponse
+from app.services.judge.parser import parse_judge_json
+from app.services.judge.prompts import JUDGE_SYSTEM_PROMPT, build_judge_prompt
+from app.services.llm_client import (
+    _build_model_string,
+    _extract_text,
+    _sanitize_error,
+)
+
+logger = logging.getLogger("evalforge.judge")
+
+_KNOWN_KEYS = {"score", "reason", "confidence"}
+
+
+async def _acompletion(**kwargs: Any) -> Any:
+    """Thin async wrapper around ``litellm.acompletion`` (patched in tests)."""
+    import litellm
+
+    return await litellm.acompletion(**kwargs)
+
+
+def _coerce_confidence(value: Any) -> float | None:
+    try:
+        conf = float(value)
+    except (TypeError, ValueError):
+        return None
+    return max(0.0, min(1.0, conf))
+
+
+class LLMJudge:
+    """Scores an (input, output) pair against a single criterion."""
+
+    def __init__(
+        self,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
+        endpoint_url: str | None = None,
+        temperature: float | None = None,
+    ) -> None:
+        self.provider = provider or settings.JUDGE_PROVIDER
+        self.model = model or settings.JUDGE_MODEL
+        self.api_key = (
+            api_key if api_key is not None else (settings.JUDGE_API_KEY or None)
+        )
+        self.endpoint_url = (
+            endpoint_url
+            if endpoint_url is not None
+            else (settings.JUDGE_ENDPOINT_URL or None)
+        )
+        self.temperature = (
+            temperature if temperature is not None else settings.JUDGE_TEMPERATURE
+        )
+
+    async def judge(self, request: JudgeRequest) -> JudgeResponse:
+        model_string = _build_model_string(self.provider, self.model)
+        messages = [
+            {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
+            {"role": "user", "content": build_judge_prompt(request)},
+        ]
+        kwargs: dict[str, Any] = {
+            "model": model_string,
+            "messages": messages,
+            "temperature": self.temperature,
+            "timeout": settings.JUDGE_TIMEOUT_SECONDS,
+            "num_retries": settings.JUDGE_MAX_RETRIES,
+            "max_tokens": 400,
+        }
+        if self.api_key:
+            kwargs["api_key"] = self.api_key
+        if self.endpoint_url:
+            kwargs["api_base"] = self.endpoint_url
+
+        try:
+            response = await _acompletion(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - sanitize + fall back on any error
+            return self._fallback(
+                f"judge_error: {_sanitize_error(exc, self.api_key)}",
+                error=type(exc).__name__,
+            )
+
+        raw_text = _extract_text(response)
+        parsed = parse_judge_json(raw_text)
+        if parsed is None or "score" not in parsed:
+            return self._fallback(
+                "judge_error: could not parse a JSON score from the judge output.",
+                error="invalid_judge_output",
+                raw_response=raw_text,
+            )
+
+        return self._build_response(request, parsed, raw_text)
+
+    def _build_response(
+        self, request: JudgeRequest, parsed: dict[str, Any], raw_text: str | None
+    ) -> JudgeResponse:
+        try:
+            score = float(parsed["score"])
+        except (TypeError, ValueError):
+            return self._fallback(
+                "judge_error: non-numeric score from judge.",
+                error="invalid_judge_output",
+                raw_response=raw_text,
+            )
+
+        scale = request.scale
+        score = max(1.0, min(float(scale), score))
+        normalized = (score - 1.0) / (scale - 1.0) if scale > 1 else 0.0
+        confidence = _coerce_confidence(parsed.get("confidence"))
+        extra = {k: v for k, v in parsed.items() if k not in _KNOWN_KEYS}
+
+        return JudgeResponse(
+            score=score,
+            normalized_score=round(normalized, 4),
+            passed=normalized >= 0.5,
+            reason=str(parsed.get("reason") or ""),
+            confidence=confidence,
+            raw_response=raw_text,
+            metadata=extra,
+        )
+
+    def _fallback(
+        self,
+        reason: str,
+        *,
+        error: str,
+        raw_response: str | None = None,
+    ) -> JudgeResponse:
+        return JudgeResponse(
+            score=0.0,
+            normalized_score=0.0,
+            passed=False,
+            reason=reason,
+            raw_response=raw_response,
+            metadata={"judge_error": error},
+            error=error,
+        )

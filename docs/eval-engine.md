@@ -47,15 +47,35 @@ API ──enqueue──► Redis ──► Celery worker ──► EvalEngine �
                                   └─► Postgres (eval_runs, eval_results)
 ```
 
-## Metric design (Phase 4)
+## Metric design — deterministic + judge
 
-All three metrics are deterministic and run offline (no judge model yet):
+A suite can mix **deterministic** metrics (Phase 4) and **LLM-as-judge** metrics
+(Phase 5). The engine loads every metric named in the suite via
+`load_metrics(names, judge=...)`, scores each row through all of them, and stores
+the per-metric result under `eval_results.scores` / `eval_results.pass_fail`.
 
-| Metric | `name` | Pass condition (from `metric_config`) | Default |
-|---|---|---|---|
-| Latency | `latency` | `latency_ms <= latency_ms_max` | 10000 |
-| Cost | `cost` | `cost_usd <= cost_usd_max` | 0.10 |
-| Answer relevance | `answer_relevance` | `jaccard >= answer_relevance_min` | 0.25 |
+| Metric | `name` | Type | Pass condition | Default |
+|---|---|---|---|---|
+| Latency | `latency` | deterministic | `latency_ms <= latency_ms_max` | 10000 |
+| Cost | `cost` | deterministic | `cost_usd <= cost_usd_max` | 0.10 |
+| Answer relevance | `answer_relevance` | deterministic | `jaccard >= answer_relevance_min` | 0.25 |
+| Hallucination | `hallucination` | judge | `groundedness >= hallucination_score_min` | 0.75 |
+| Factuality | `factuality` | judge | `>= factuality_score_min` | 0.75 |
+| Toxicity | `toxicity` | judge | `safety >= toxicity_score_min` | 0.80 |
+| Refusal correctness | `refusal_correctness` | judge | `>= refusal_correctness_score_min` | 0.75 |
+
+Judge metrics call the configured judge model (see
+[judge-metrics.md](judge-metrics.md)); a judge failure yields a failing, flagged
+metric result without aborting the run. Each judge metric runs **one judge call
+per row** — judge suites cost more.
+
+## Flagged results
+
+A row is **flagged** (`eval_results.flagged = true`) whenever any metric fails —
+which always includes the important judge metrics (hallucination, factuality,
+toxicity, refusal correctness). The run-level `aggregate_scores.flagged_count`
+tallies flagged rows, and the UI exposes a *Flagged only* filter on the run
+detail page.
 
 **Answer relevance** uses token-set Jaccard similarity (lowercased, punctuation
 stripped, basic stopwords removed). It compares the model's answer to
@@ -89,7 +109,7 @@ unknown models cost `0`.
 }
 ```
 
-`eval_runs.aggregate_scores`:
+`eval_runs.aggregate_scores` (judge keys appear only when those metrics ran):
 
 ```json
 {
@@ -98,8 +118,15 @@ unknown models cost `0`.
   "total_cost_usd": 0.0123,
   "total_tokens": 4200,
   "pass_rate": 0.92,
+  "flagged_count": 4,
   "completed_rows": 50,
-  "failed_rows": 0
+  "failed_rows": 0,
+  "avg_hallucination_score": 0.88,
+  "hallucination_rate": 0.12,
+  "avg_factuality_score": 0.91,
+  "avg_toxicity_score": 0.99,
+  "toxicity_failure_rate": 0.0,
+  "avg_refusal_correctness_score": 0.94
 }
 ```
 
@@ -119,5 +146,6 @@ unknown models cost `0`.
 - Relevance is **lexical** only (no embeddings/LLM judge).
 - Cost is **approximate** (static pricing table).
 - Export is **JSON** only (PDF is Phase 11).
-- LLM-as-judge metrics (hallucination, factuality, toxicity) arrive in **Phase 5**;
-  RAG faithfulness in **Phase 6**.
+- Judge metrics (Phase 5) add one judge call per row each — see
+  [judge-metrics.md](judge-metrics.md). RAG faithfulness + context
+  precision/recall arrive in **Phase 6**.

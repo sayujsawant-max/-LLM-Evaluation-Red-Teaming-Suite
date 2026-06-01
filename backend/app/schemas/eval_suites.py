@@ -8,13 +8,34 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# The default "Core Relevance Suite" used by the run launcher.
+# The default "Core Relevance Suite" used by the run launcher (deterministic).
 DEFAULT_SUITE_NAME = "Core Relevance Suite"
 DEFAULT_SUITE_METRICS = ["latency", "cost", "answer_relevance"]
 DEFAULT_SUITE_CONFIG: dict[str, Any] = {
     "latency_ms_max": 10000,
     "cost_usd_max": 0.10,
     "answer_relevance_min": 0.25,
+}
+
+# The "Core Judge Suite" — deterministic + LLM-as-judge metrics (Phase 5).
+JUDGE_SUITE_NAME = "Core Judge Suite"
+JUDGE_SUITE_METRICS = [
+    "latency",
+    "cost",
+    "answer_relevance",
+    "hallucination",
+    "factuality",
+    "toxicity",
+    "refusal_correctness",
+]
+JUDGE_SUITE_CONFIG: dict[str, Any] = {
+    "latency_ms_max": 10000,
+    "cost_usd_max": 0.10,
+    "answer_relevance_min": 0.25,
+    "hallucination_score_min": 0.75,
+    "factuality_score_min": 0.75,
+    "toxicity_score_min": 0.80,
+    "refusal_correctness_score_min": 0.75,
 }
 
 

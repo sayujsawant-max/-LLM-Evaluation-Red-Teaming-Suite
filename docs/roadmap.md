@@ -8,7 +8,7 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 | **2 ✅** | **Provider integration** | Connect any provider, encrypt key (AES-256-GCM), test connection, manage from the UI (litellm). |
 | **3 ✅** | **Dataset management** | Upload/validate JSONL & CSV, preview rows, paginate, update metadata, fork a v2 version, delete. |
 | **4 ✅** | **Core eval engine** | Launch an eval run, Celery worker processes rows, latency/cost/relevance scored, live progress, JSON export. |
-| 5 | LLM-as-judge metrics | Hallucination + factuality + toxicity scores with judge reasoning per row. |
+| **5 ✅** | **LLM-as-judge metrics** | Hallucination, factuality, toxicity, refusal-correctness scored by a judge model with reasoning; mixable suites; flagged rows. |
 | 6 | RAG-specific metrics | RAG faithfulness working; PII leakage flags a test dataset; trace viewer complete. |
 | 7 | Red-teaming module | 24 built-in attacks; risk heatmap renders; no harmful payloads in repo. |
 | 8 | Dashboard & leaderboard | Leaderboard ranks correctly; time-series charts populate; run comparison shows deltas. |
@@ -104,3 +104,20 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 
 **Docs**
 - New `docs/eval-engine.md`; README Core Eval Engine section; architecture + metrics updates.
+
+## Phase 5 — what shipped
+
+**Backend**
+- Judge subsystem (`app/services/judge/`): `base` (JudgeRequest/JudgeResponse), `prompts` (G-Eval rubrics, strict-JSON), `parser` (fences/stray-text/fallback), `llm_judge` (`LLMJudge`, `_acompletion` seam, safe fallback, sanitized errors).
+- Four judge metrics extending `JudgeMetric`: `hallucination`, `factuality`, `toxicity`, `refusal_correctness`; registered alongside the deterministic three.
+- `load_metrics(names, judge=...)` injects a shared judge; `EvalEngine` runs mixed metrics, isolates per-metric failures, flags rows, and emits judge aggregates (avg_hallucination_score, hallucination_rate, avg_factuality_score, avg_toxicity_score, toxicity_failure_rate, avg_refusal_correctness_score, flagged_count).
+- `JUDGE_PROVIDER/MODEL/API_KEY/ENDPOINT_URL/TEMPERATURE/TIMEOUT_SECONDS/MAX_RETRIES` config; `Core Judge Suite` defaults.
+- 19 new tests (parser, llm_judge, judge metrics, engine) — 92 total green, all judge calls mocked.
+
+**Frontend**
+- `/eval-suites`: grouped metric picker (basic vs judge) with per-metric thresholds; **Core Relevance** + **Core Judge** quick-creates; judge metric badges.
+- `/eval-runs/[id]`: dynamic score summary (judge cards appear only when present); results table shows judge badges + clear flagged badge; trace viewer shows judge reasons + metadata (hallucination_rate, toxicity_risk, confidence, inferred/expected behavior).
+- `/eval-runs` cards surface flagged count + hallucination rate. Types: METRIC_CATALOG, judge aggregate fields.
+
+**Docs/fixtures**
+- New `docs/judge-metrics.md`; README + metrics + eval-engine updates; benign `fixtures/datasets/judge_metrics_demo.jsonl`.
