@@ -5,7 +5,7 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 | Phase | Title | Definition of Done |
 |---|---|---|
 | **1 ✅** | **Project scaffolding** | `docker compose up` starts all services; `/api/v1/health` returns 200; one passing CI test; SaaS-style UI shell; full DB schema + migration. |
-| 2 | Provider integration | Connect any provider, encrypt key, test ping, get a completion in the UI (litellm). |
+| **2 ✅** | **Provider integration** | Connect any provider, encrypt key (AES-256-GCM), test connection, manage from the UI (litellm). |
 | 3 | Dataset management | Upload a 100-row JSONL, preview rows, create a v2 fork. |
 | 4 | Core eval engine | Trigger an eval run, monitor progress, see latency/cost/relevance scores (Celery). |
 | 5 | LLM-as-judge metrics | Hallucination + factuality + toxicity scores with judge reasoning per row. |
@@ -43,3 +43,23 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 - Demo fixtures (general QA dataset + benign red-team attacks).
 - Docs: architecture, roadmap, metrics, redteam-safety.
 - GitHub Actions `test.yml` (backend lint/test + frontend lint/build).
+
+## Phase 2 — what shipped
+
+**Backend**
+- AES-256-GCM encryption service (`services/encryption.py`) — encrypt/decrypt/mask.
+- litellm-backed `LLMClient.test_provider_connection` (OpenAI, Anthropic, Gemini, Ollama, custom).
+- Provider CRUD + `/test` router with encrypted key storage; raw keys never returned.
+- Provider Pydantic schemas + `ProviderType` enum with validation.
+- Default-local-org dependency (no auth yet).
+- Portable ORM column types (Uuid + JSON variant) so the suite runs on SQLite.
+- 23 new tests (encryption, llm_client, provider CRUD/test) — all mocked, no real API calls.
+
+**Frontend**
+- Real `/providers` page: list, add, edit, delete, test, with loading/empty/error/success states.
+- Components: `provider-form`, `provider-card`, `provider-test-result`, `provider-empty-state`.
+- UI primitives: input, label, select, switch, dialog, alert.
+- API client methods: list/create/update/delete/test providers.
+
+**Docs**
+- New `docs/providers.md`; README Provider Integration section; architecture + env updates.

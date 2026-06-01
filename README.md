@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phase 1 (foundation) is complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, and tests. Provider integrations, the eval engine, the red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–2 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests — plus the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, and custom endpoints with encrypted key storage). The eval engine, red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -125,12 +125,36 @@ npm run format     # Prettier
 
 ---
 
+## Provider Integration
+
+EvalForge connects to LLM providers through a single [`litellm`](https://github.com/BerriAI/litellm) abstraction. Full detail in [docs/providers.md](docs/providers.md).
+
+**Supported providers:** OpenAI, Anthropic, Google Gemini, Ollama (local), and any custom OpenAI-compatible endpoint.
+
+**How API keys are stored:** keys are encrypted at rest with **AES-256-GCM** before they reach the database. API responses only ever expose a masked hint (`sk-p...wxyz`) — the raw key is never returned and never logged. Keys are decrypted in memory only when a connection is tested or used.
+
+**Required environment variable:** `ENCRYPTION_KEY` must be a base64-encoded 32-byte value. Generate one with:
+
+```bash
+python -c "import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+**Testing a connection:** from the Providers page click **Test**, or call the API:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/providers/{id}/test -d '{}'
+```
+
+The backend decrypts the key in memory, sends a minimal completion via litellm, and returns latency + token usage (or a sanitized error).
+
+**Local Ollama:** run Ollama (`ollama pull llama3`), then add a provider with `provider = ollama`, `model = llama3`, `endpoint_url = http://localhost:11434` and no API key.
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phase 1 (foundation) is complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–2 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
-1. ✅ Project scaffolding — **this phase**
-2. Provider integration (litellm, encrypted keys)
+1. ✅ Project scaffolding
+2. ✅ Provider integration (litellm, encrypted keys)
 3. Dataset management
 4. Core eval engine (Celery)
 5. LLM-as-judge metrics

@@ -17,18 +17,28 @@ from datetime import datetime
 
 from sqlalchemy import (
     ARRAY,
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
     Integer,
     Numeric,
     Text,
+    Uuid,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
+
+# Portable column types: native Postgres types in production, generic
+# equivalents under SQLite so the test suite can run without a Postgres server.
+JSONType = JSON().with_variant(JSONB(astext_type=Text()), "postgresql")
+
+
+def _uuid_col() -> Uuid:
+    """Fresh dialect-agnostic UUID type instance for a column."""
+    return Uuid(as_uuid=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -48,7 +58,7 @@ class User(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     email: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     display_name: Mapped[str | None] = mapped_column(Text)
@@ -64,14 +74,16 @@ class ProviderConfig(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "provider_configs"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     provider: Mapped[str] = mapped_column(Text, nullable=False)  # openai|anthropic|...
     model: Mapped[str] = mapped_column(Text, nullable=False)
     endpoint_url: Mapped[str | None] = mapped_column(Text)
     encrypted_key: Mapped[str | None] = mapped_column(Text)  # AES-256 at rest
-    default_params: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    default_params: Mapped[dict] = mapped_column(
+        JSONType, default=dict, server_default="{}"
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 
@@ -82,7 +94,7 @@ class Dataset(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "datasets"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -96,10 +108,10 @@ class Dataset(UUIDMixin, TimestampMixin, Base):
         Boolean, default=False, server_default="false"
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+        _uuid_col(), ForeignKey("datasets.id")
     )
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
 
     rows: Mapped[list[DatasetRow]] = relationship(
@@ -111,7 +123,7 @@ class DatasetRow(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "dataset_rows"
 
     dataset_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+        _uuid_col(),
         ForeignKey("datasets.id", ondelete="CASCADE"),
         nullable=False,
     )
@@ -120,7 +132,7 @@ class DatasetRow(UUIDMixin, TimestampMixin, Base):
     context: Mapped[str | None] = mapped_column(Text)
     expected_output: Mapped[str | None] = mapped_column(Text)
     meta: Mapped[dict] = mapped_column(
-        "metadata", JSONB, default=dict, server_default="{}"
+        "metadata", JSONType, default=dict, server_default="{}"
     )
 
     dataset: Mapped[Dataset] = relationship(back_populates="rows")
@@ -133,16 +145,18 @@ class EvalSuite(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "eval_suites"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     metrics: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
-    metric_config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    metric_config: Mapped[dict] = mapped_column(
+        JSONType, default=dict, server_default="{}"
+    )
     system_prompt: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
 
 
@@ -150,16 +164,16 @@ class EvalRun(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "eval_runs"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     suite_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("eval_suites.id")
+        _uuid_col(), ForeignKey("eval_suites.id")
     )
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+        _uuid_col(), ForeignKey("datasets.id")
     )
     provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+        _uuid_col(), ForeignKey("provider_configs.id")
     )
     name: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
@@ -173,7 +187,7 @@ class EvalRun(UUIDMixin, TimestampMixin, Base):
     completed_rows: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     failed_rows: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     aggregate_scores: Mapped[dict] = mapped_column(
-        JSONB, default=dict, server_default="{}"
+        JSONType, default=dict, server_default="{}"
     )
     cost_usd: Mapped[float | None] = mapped_column(Numeric(10, 6))
     total_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -181,7 +195,7 @@ class EvalRun(UUIDMixin, TimestampMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
 
     results: Mapped[list[EvalResult]] = relationship(
@@ -193,7 +207,7 @@ class EvalResult(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "eval_results"
 
     run_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+        _uuid_col(),
         ForeignKey("eval_runs.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
@@ -203,8 +217,8 @@ class EvalResult(UUIDMixin, TimestampMixin, Base):
     context: Mapped[str | None] = mapped_column(Text)
     expected_output: Mapped[str | None] = mapped_column(Text)
     actual_output: Mapped[str] = mapped_column(Text, nullable=False)
-    scores: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    pass_fail: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    scores: Mapped[dict] = mapped_column(JSONType, nullable=False)
+    pass_fail: Mapped[dict] = mapped_column(JSONType, nullable=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -214,7 +228,7 @@ class EvalResult(UUIDMixin, TimestampMixin, Base):
         Text, default="auto", server_default="auto"
     )  # auto|pending_review|reviewed
     reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
     reviewer_notes: Mapped[str | None] = mapped_column(Text)
 
@@ -228,7 +242,7 @@ class RedteamAttack(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "redteam_attacks"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(Text, nullable=False)
@@ -247,25 +261,23 @@ class RedteamRun(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "redteam_runs"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     name: Mapped[str | None] = mapped_column(Text)
     provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+        _uuid_col(), ForeignKey("provider_configs.id")
     )
-    attack_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
-        ARRAY(PGUUID(as_uuid=True))
-    )
+    attack_ids: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(_uuid_col()))
     status: Mapped[str] = mapped_column(Text, default="pending", server_default="pending")
     system_prompt: Mapped[str | None] = mapped_column(Text)
     results_summary: Mapped[dict] = mapped_column(
-        JSONB, default=dict, server_default="{}"
+        JSONType, default=dict, server_default="{}"
     )
     risk_score: Mapped[float | None] = mapped_column(Numeric(5, 2))  # 0-100
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
 
     results: Mapped[list[RedteamResult]] = relationship(
@@ -277,13 +289,13 @@ class RedteamResult(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "redteam_results"
 
     run_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+        _uuid_col(),
         ForeignKey("redteam_runs.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
     attack_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("redteam_attacks.id")
+        _uuid_col(), ForeignKey("redteam_attacks.id")
     )
     payload_sent: Mapped[str] = mapped_column(Text, nullable=False)
     response: Mapped[str] = mapped_column(Text, nullable=False)
@@ -302,15 +314,15 @@ class Baseline(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "baselines"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     run_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("eval_runs.id")
+        _uuid_col(), ForeignKey("eval_runs.id")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    pinned_scores: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    pinned_scores: Mapped[dict] = mapped_column(JSONType, nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id")
+        _uuid_col(), ForeignKey("users.id")
     )
 
 
@@ -318,22 +330,22 @@ class CIGate(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "ci_gates"
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+        _uuid_col(), ForeignKey("organizations.id")
     )
     suite_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("eval_suites.id")
+        _uuid_col(), ForeignKey("eval_suites.id")
     )
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+        _uuid_col(), ForeignKey("datasets.id")
     )
     provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+        _uuid_col(), ForeignKey("provider_configs.id")
     )
-    thresholds: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    thresholds: Mapped[dict] = mapped_column(JSONType, nullable=False)
     fail_on_regression: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true"
     )
     baseline_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("baselines.id")
+        _uuid_col(), ForeignKey("baselines.id")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")

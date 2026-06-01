@@ -56,16 +56,16 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Model Performance Snapshot</CardTitle>
             <CardDescription>
-              Cross-provider comparison across hallucination, relevance, safety,
-              cost, and latency.
+              Cross-provider comparison across hallucination, relevance, safety, cost,
+              and latency.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-border py-12 text-center">
               <p className="text-sm font-medium">No provider data yet</p>
               <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                Connect at least one LLM provider and complete an eval run to
-                populate the leaderboard snapshot.
+                Connect at least one LLM provider and complete an eval run to populate
+                the leaderboard snapshot.
               </p>
               <Badge variant="secondary" className="mt-4">
                 Live in Phase 8

@@ -66,10 +66,27 @@ Phase 4 adds a worker service that picks up eval jobs, calls providers in
 batched async tasks, scores each row through the metric pipeline, and writes
 results back to Postgres.
 
-### LLM provider adapters _(future)_
-Phase 2 implements `services/llm_client.py` on top of `litellm` so a single
-interface speaks to OpenAI, Anthropic, Gemini, Ollama, and OpenAI-compatible
-custom endpoints, with retry/backoff and token accounting.
+### LLM provider adapters _(Phase 2 — implemented)_
+`services/llm_client.py` wraps [`litellm`](https://github.com/BerriAI/litellm) so a
+single interface speaks to OpenAI, Anthropic, Gemini, Ollama, and
+OpenAI-compatible custom endpoints. `LLMClient.test_provider_connection` sends a
+minimal completion (with a short timeout and bounded retries) to verify a
+connection and returns latency + token usage. The actual litellm call is
+isolated in a module-level `_acompletion` wrapper so tests mock it without any
+network access. The batched-completion path for eval runs is added in Phase 4.
+
+**Provider config + key encryption.** Provider connections live in
+`provider_configs`. API keys are encrypted with **AES-256-GCM**
+(`services/encryption.py`) before storage and decrypted only in memory when a
+connection is tested or used. Responses expose only a masked hint; raw keys are
+never returned or logged, and connection-test errors are sanitized. The
+`/api/v1/providers` router implements full CRUD plus a `/test` endpoint.
+
+**Provider test flow.**
+1. UI/CLI `POST /api/v1/providers/{id}/test`.
+2. Router loads the config, decrypts the key in memory.
+3. `LLMClient` builds the litellm model string, calls the provider, and returns a
+   sanitized `ProviderTestResult` (success, latency, tokens, or error).
 
 ### CI gates _(future)_
 Phase 9 adds baseline pinning, regression detection, a gate-check endpoint, the

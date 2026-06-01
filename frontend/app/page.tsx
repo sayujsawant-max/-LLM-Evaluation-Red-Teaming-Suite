@@ -84,8 +84,8 @@ export default function LandingPage() {
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-muted-foreground">
             EvalForge is the observability layer for production LLM applications.
-            Benchmark hallucination and RAG faithfulness, run adversarial
-            red-team attacks, track regressions, and gate every release in CI.
+            Benchmark hallucination and RAG faithfulness, run adversarial red-team
+            attacks, track regressions, and gate every release in CI.
           </p>
           <div className="mt-10 flex items-center justify-center gap-3">
             <Link href="/dashboard">
@@ -133,9 +133,9 @@ export default function LandingPage() {
             Dataset → Evaluation → Red-team → CI gate
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm text-muted-foreground">
-            Curate or synthetically generate datasets, define evaluation suites
-            across 20+ metrics, run asynchronous batched jobs, and turn the
-            results into pass/fail release gates.
+            Curate or synthetically generate datasets, define evaluation suites across
+            20+ metrics, run asynchronous batched jobs, and turn the results into
+            pass/fail release gates.
           </p>
           <Link href="/dashboard" className="mt-6 inline-block">
             <Button>

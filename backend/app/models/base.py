@@ -5,8 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, func
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import DateTime, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -15,12 +14,18 @@ class Base(DeclarativeBase):
 
 
 class UUIDMixin:
-    """Adds a UUID primary key generated on the database side."""
+    """Adds a UUID primary key.
+
+    Uses SQLAlchemy's dialect-agnostic ``Uuid`` type (native ``uuid`` on
+    PostgreSQL, ``CHAR(32)`` elsewhere) with a client-side default so the models
+    work both against Postgres in production and SQLite in the test suite. The
+    Postgres migration additionally sets a ``gen_random_uuid()`` server default.
+    """
 
     id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+        Uuid(as_uuid=True),
         primary_key=True,
-        server_default=func.gen_random_uuid(),
+        default=uuid.uuid4,
     )
 
 

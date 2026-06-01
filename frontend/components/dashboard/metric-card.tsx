@@ -26,7 +26,9 @@ export function MetricCard({
       <CardContent className="p-5">
         <p className="text-sm text-muted-foreground">{label}</p>
         <div className="mt-2 flex items-end justify-between">
-          <span className={cn("text-2xl font-semibold tracking-tight", intentColor[intent])}>
+          <span
+            className={cn("text-2xl font-semibold tracking-tight", intentColor[intent])}
+          >
             {value}
           </span>
           {delta && (

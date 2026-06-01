@@ -27,8 +27,8 @@ export function RecentRuns() {
           <PlayCircle className="mb-3 h-8 w-8 text-muted-foreground" />
           <p className="text-sm font-medium">No eval runs yet</p>
           <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-            Launch your first run from the Eval Runs page once providers and
-            datasets are connected (Phase 2–4).
+            Launch your first run from the Eval Runs page once providers and datasets
+            are connected (Phase 2–4).
           </p>
           <Badge variant="secondary" className="mt-4">
             Live data in Phase 4

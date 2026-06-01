@@ -52,8 +52,11 @@ async def test_root(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_placeholder_router(client: AsyncClient) -> None:
-    """Placeholder list routers return the standard envelope."""
-    resp = await client.get(f"{API}/providers")
+    """Routers not yet implemented still return the standard placeholder envelope.
+
+    (Providers became a real CRUD router in Phase 2; datasets remains a stub.)
+    """
+    resp = await client.get(f"{API}/datasets")
     assert resp.status_code == 200
     body = resp.json()
     assert body["items"] == []

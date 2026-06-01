@@ -46,11 +46,7 @@ export function RiskSummary() {
         <div className="h-[220px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={DATA} layout="vertical" margin={{ left: 24, right: 12 }}>
-              <XAxis
-                type="number"
-                domain={[0, 1]}
-                hide
-              />
+              <XAxis type="number" domain={[0, 1]} hide />
               <YAxis
                 type="category"
                 dataKey="category"

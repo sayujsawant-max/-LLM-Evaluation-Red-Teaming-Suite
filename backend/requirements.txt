@@ -14,10 +14,18 @@ alembic==1.14.0
 # Sync driver used by Alembic migrations.
 psycopg2-binary==2.9.10
 
+# --- Provider integration (Phase 2) ---
+# Unified multi-provider LLM client (OpenAI, Anthropic, Gemini, Ollama, custom).
+litellm==1.57.4
+# AES-256-GCM encryption for provider API keys at rest.
+cryptography==44.0.0
+
 # --- Testing ---
 pytest==8.3.4
 pytest-asyncio==0.25.2
 httpx==0.28.1
+# In-memory async DB for the test suite (no Postgres required).
+aiosqlite==0.20.0
 
 # --- Tooling ---
 ruff==0.8.6

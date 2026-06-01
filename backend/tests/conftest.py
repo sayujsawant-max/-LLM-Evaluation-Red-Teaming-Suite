@@ -1,23 +1,75 @@
 """Shared pytest fixtures.
 
-These tests exercise the API surface without requiring a live database — only
-the health/version endpoints are covered in Phase 1, and they do not touch
-Postgres (the readiness check degrades gracefully when the DB is absent).
+The suite runs without a Postgres server: provider/CRUD tests use an in-memory
+async SQLite database (the ORM types are dialect-portable). A valid test
+``ENCRYPTION_KEY`` is injected so the AES-256-GCM service works, and litellm is
+never called for real — tests patch the completion wrapper.
 """
+
+# The test ENCRYPTION_KEY must be set in the environment *before* app modules are
+# imported, so imports are intentionally interleaved with setup below.
+# ruff: noqa: E402, I001
 
 from __future__ import annotations
 
+import base64
+import os
 from collections.abc import AsyncGenerator
 
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+# A deterministic, valid base64-encoded 32-byte key for the test session.
+TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(
+    b"evalforge-test-key-32-bytes!!_OK"
+).decode()
+os.environ["ENCRYPTION_KEY"] = TEST_ENCRYPTION_KEY
 
-from app.main import app
+import pytest_asyncio  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
+
+from app.config import settings  # noqa: E402
+
+# Ensure the settings singleton reflects the test key (settings is cached).
+settings.ENCRYPTION_KEY = TEST_ENCRYPTION_KEY
+
+from app.database import get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Organization, ProviderConfig  # noqa: E402
 
 
 @pytest_asyncio.fixture
-async def client() -> AsyncGenerator[AsyncClient, None]:
-    """Async HTTP client bound directly to the ASGI app (no network)."""
+async def db_session() -> AsyncGenerator[AsyncSession, None]:
+    """Create a fresh in-memory SQLite DB with only the tables Phase 2 needs."""
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    async with engine.begin() as conn:
+        # Create only the portable tables required by provider tests.
+        await conn.run_sync(lambda c: Organization.__table__.create(c, checkfirst=True))
+        await conn.run_sync(lambda c: ProviderConfig.__table__.create(c, checkfirst=True))
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with session_factory() as session:
+        yield session
+
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
+    """Async HTTP client bound to the ASGI app, using the test DB session."""
+
+    async def _override_get_db() -> AsyncGenerator[AsyncSession, None]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+    app.dependency_overrides.clear()
