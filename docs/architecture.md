@@ -49,6 +49,19 @@ empty states for every section. A thin API client (`lib/api.ts`) reads
 - **Services** — `llm_client`, `eval_engine`, `redteam_engine` interface stubs
   (no network calls in Phase 1).
 
+### Dataset management _(Phase 3 — implemented)_
+`routers/datasets.py` provides upload, validate, list, detail, paginated rows,
+metadata update, versioning, and delete. Uploaded JSONL/CSV files are parsed and
+validated by `services/dataset_parser.py` (required `input`, valid JSON/CSV,
+empty-file and 5,000-row limits as errors; duplicate ids and very long inputs as
+warnings; unsupported columns preserved under `metadata.extra_fields`). The
+original file is persisted via `services/storage.py` (local filesystem under
+`STORAGE_DIR`, path-traversal guarded, S3/Supabase-swappable) and parsed rows are
+written to `dataset_rows`. Versioning forks a dataset into an immutable snapshot
+(`parent_id`, `version + 1`, rows + file copied).
+
+**Dataset flow:** `upload → validate → store file → insert rows → preview/version`.
+
 ### Database (PostgreSQL 15)
 Accessed through **async SQLAlchemy 2.0** (`asyncpg`). The full 13-table schema
 (organizations, users, provider_configs, datasets, dataset_rows, eval_suites,

@@ -46,6 +46,9 @@ Thumbs.db
 # ---- Docker ----
 docker-compose.override.yml
 
+# ---- Local object storage (uploaded datasets, generated reports) ----
+backend/storage/
+
 # ---- Misc ----
 *.sqlite3
 *.db

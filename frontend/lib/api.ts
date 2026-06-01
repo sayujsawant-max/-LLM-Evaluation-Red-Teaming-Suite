@@ -2,6 +2,13 @@
 // The base URL is read from NEXT_PUBLIC_API_URL.
 
 import type {
+  Dataset,
+  DatasetListFilters,
+  DatasetListResponse,
+  DatasetRowsParams,
+  DatasetRowsResponse,
+  DatasetUploadResponse,
+  DatasetValidationResponse,
   HealthResponse,
   Provider,
   ProviderCreatePayload,
@@ -21,28 +28,53 @@ export interface ApiError {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_V1}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    cache: "no-store",
-  });
+  const isForm = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  // Let the browser set the multipart boundary for FormData uploads.
+  const headers: HeadersInit = isForm
+    ? { ...init?.headers }
+    : { "Content-Type": "application/json", ...init?.headers };
+
+  const res = await fetch(`${API_V1}${path}`, { ...init, headers, cache: "no-store" });
 
   if (!res.ok) {
     let message = `Request failed with ${res.status}`;
+    let details: unknown;
     try {
       const body = (await res.json()) as ApiError;
       message = body.error?.message ?? message;
+      details = body.error?.details;
     } catch {
       /* non-JSON error body */
     }
-    throw new Error(message);
+    const err = new ApiRequestError(message, res.status, details);
+    throw err;
   }
 
-  // 204 No Content (e.g. DELETE) has no body to parse.
   if (res.status === 204) {
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+/** Error that preserves the HTTP status and structured details envelope. */
+export class ApiRequestError extends Error {
+  status: number;
+  details: unknown;
+  constructor(message: string, status: number, details?: unknown) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+function qs(params: Record<string, unknown>): string {
+  const usp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") usp.set(k, String(v));
+  }
+  const s = usp.toString();
+  return s ? `?${s}` : "";
 }
 
 export const api = {
@@ -53,10 +85,7 @@ export const api = {
   listProviders: () => request<ProviderListResponse>("/providers"),
   getProvider: (id: string) => request<Provider>(`/providers/${id}`),
   createProvider: (payload: ProviderCreatePayload) =>
-    request<Provider>("/providers", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    request<Provider>("/providers", { method: "POST", body: JSON.stringify(payload) }),
   updateProvider: (id: string, payload: ProviderUpdatePayload) =>
     request<Provider>(`/providers/${id}`, {
       method: "PUT",
@@ -68,6 +97,39 @@ export const api = {
     request<ProviderTestResult>(`/providers/${id}/test`, {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
+    }),
+
+  // ---- Datasets ----
+  listDatasets: (filters: DatasetListFilters = {}) =>
+    request<DatasetListResponse>(`/datasets${qs(filters as Record<string, unknown>)}`),
+  validateDatasetUpload: (formData: FormData) =>
+    request<DatasetValidationResponse>("/datasets/validate", {
+      method: "POST",
+      body: formData,
+    }),
+  uploadDataset: (formData: FormData) =>
+    request<DatasetUploadResponse>("/datasets/upload", {
+      method: "POST",
+      body: formData,
+    }),
+  getDataset: (id: string) => request<Dataset>(`/datasets/${id}`),
+  getDatasetRows: (id: string, params: DatasetRowsParams = {}) =>
+    request<DatasetRowsResponse>(
+      `/datasets/${id}/rows${qs(params as Record<string, unknown>)}`
+    ),
+  updateDataset: (id: string, payload: Partial<Dataset>) =>
+    request<Dataset>(`/datasets/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteDataset: (id: string) => request<void>(`/datasets/${id}`, { method: "DELETE" }),
+  createDatasetVersion: (
+    id: string,
+    payload: { name?: string; description?: string }
+  ) =>
+    request<Dataset>(`/datasets/${id}/version`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };
 

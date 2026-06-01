@@ -6,7 +6,7 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 |---|---|---|
 | **1 ✅** | **Project scaffolding** | `docker compose up` starts all services; `/api/v1/health` returns 200; one passing CI test; SaaS-style UI shell; full DB schema + migration. |
 | **2 ✅** | **Provider integration** | Connect any provider, encrypt key (AES-256-GCM), test connection, manage from the UI (litellm). |
-| 3 | Dataset management | Upload a 100-row JSONL, preview rows, create a v2 fork. |
+| **3 ✅** | **Dataset management** | Upload/validate JSONL & CSV, preview rows, paginate, update metadata, fork a v2 version, delete. |
 | 4 | Core eval engine | Trigger an eval run, monitor progress, see latency/cost/relevance scores (Celery). |
 | 5 | LLM-as-judge metrics | Hallucination + factuality + toxicity scores with judge reasoning per row. |
 | 6 | RAG-specific metrics | RAG faithfulness working; PII leakage flags a test dataset; trace viewer complete. |
@@ -63,3 +63,24 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 
 **Docs**
 - New `docs/providers.md`; README Provider Integration section; architecture + env updates.
+
+## Phase 3 — what shipped
+
+**Backend**
+- Dataset parser (`services/dataset_parser.py`): JSONL/CSV parse, validation (errors + warnings), normalization, 20-row preview, extra-fields preservation.
+- Local storage service (`services/storage.py`): save/read/delete, path-traversal guarded, S3/Supabase-swappable.
+- Dataset router: `upload`, `validate`, `list` (filters), `detail`, paginated `rows` (search + difficulty), metadata `update`, `version` (fork), `delete`.
+- Dataset Pydantic schemas; `STORAGE_DIR` + `MAX_DATASET_ROWS` config; `python-multipart` dep.
+- Portable `text[]` columns so the suite still runs on SQLite.
+- 22 new tests (parser + dataset API) with per-test temp storage — 48 total green.
+
+**Frontend**
+- Real `/datasets` page: search/domain/format filters, card grid, loading/empty/error states.
+- Multi-step upload dialog (metadata → validate & preview → save) with validation panel + preview table.
+- `/datasets/[id]` detail page: metadata summary, paginated rows table, input search + difficulty filter, version + delete.
+- Components: upload-dialog, card, preview-table, validation-panel, empty-state, version-dialog; UI `textarea`.
+- API client + types for all dataset operations (multipart aware).
+
+**Docs/fixtures**
+- New `docs/datasets.md`; README Dataset Management section; architecture update.
+- Demo fixtures: `finance_rag_qa_demo.jsonl`, `safety_qa_demo.jsonl`, `general_qa_demo.csv` (benign).

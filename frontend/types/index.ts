@@ -87,3 +87,88 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   ollama: "Ollama (local)",
   custom: "Custom (OpenAI-compatible)",
 };
+
+// ---- Datasets (Phase 3) ----
+export type DatasetFormat = "jsonl" | "csv";
+
+export interface Dataset {
+  id: string;
+  name: string;
+  description: string | null;
+  domain: string | null;
+  format: DatasetFormat;
+  version: number;
+  row_count: number | null;
+  storage_path: string | null;
+  tags: string[] | null;
+  is_synthetic: boolean;
+  parent_id: string | null;
+  created_at: string;
+}
+
+export interface DatasetListResponse {
+  items: Dataset[];
+  total: number;
+}
+
+export interface DatasetRow {
+  id: string;
+  dataset_id: string;
+  row_index: number;
+  input: string;
+  context: string | null;
+  expected_output: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface DatasetRowsResponse {
+  items: DatasetRow[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface DatasetValidationIssue {
+  severity: "error" | "warning";
+  message: string;
+  row: number | null;
+  field: string | null;
+}
+
+export interface DatasetPreviewRow {
+  row_index: number;
+  input: string;
+  context: string | null;
+  expected_output: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface DatasetValidationResponse {
+  valid: boolean;
+  detected_format: string;
+  row_count: number;
+  error_count: number;
+  warning_count: number;
+  issues: DatasetValidationIssue[];
+  preview_rows: DatasetPreviewRow[];
+}
+
+export interface DatasetUploadResponse {
+  dataset: Dataset;
+  validation: DatasetValidationResponse;
+}
+
+export interface DatasetListFilters {
+  domain?: string;
+  format?: string;
+  is_synthetic?: boolean;
+  search?: string;
+}
+
+export interface DatasetRowsParams {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  difficulty?: string;
+}

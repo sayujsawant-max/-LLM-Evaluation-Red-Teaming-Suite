@@ -1,6 +1,8 @@
 # --- Web framework ---
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
+# Multipart parsing for file uploads (datasets).
+python-multipart==0.0.20
 
 # --- Settings / validation ---
 pydantic==2.10.4

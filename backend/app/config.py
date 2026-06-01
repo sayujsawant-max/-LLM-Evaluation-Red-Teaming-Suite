@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     # --- Redis (Celery broker / result backend — used in later phases) ---
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # --- Local object storage (datasets, reports). Replaceable with S3/Supabase. ---
+    # Relative paths resolve against the process working directory.
+    STORAGE_DIR: str = "storage"
+    # Hard cap on dataset rows accepted in Phase 3.
+    MAX_DATASET_ROWS: int = 5000
+
     # --- CORS ---
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

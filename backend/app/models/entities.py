@@ -41,6 +41,11 @@ def _uuid_col() -> Uuid:
     return Uuid(as_uuid=True)
 
 
+def _text_array():
+    """Portable text-array column: Postgres ``text[]``, JSON under SQLite."""
+    return ARRAY(Text()).with_variant(JSON(), "sqlite")
+
+
 # --------------------------------------------------------------------------- #
 # Organizations & users
 # --------------------------------------------------------------------------- #
@@ -103,7 +108,7 @@ class Dataset(UUIDMixin, TimestampMixin, Base):
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     row_count: Mapped[int | None] = mapped_column(Integer)
     storage_path: Mapped[str | None] = mapped_column(Text)
-    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    tags: Mapped[list[str] | None] = mapped_column(_text_array())
     is_synthetic: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
@@ -149,12 +154,12 @@ class EvalSuite(UUIDMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    metrics: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    metrics: Mapped[list[str]] = mapped_column(_text_array(), nullable=False)
     metric_config: Mapped[dict] = mapped_column(
         JSONType, default=dict, server_default="{}"
     )
     system_prompt: Mapped[str | None] = mapped_column(Text)
-    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    tags: Mapped[list[str] | None] = mapped_column(_text_array())
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         _uuid_col(), ForeignKey("users.id")
     )
@@ -254,7 +259,7 @@ class RedteamAttack(UUIDMixin, TimestampMixin, Base):
     is_builtin: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
-    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    tags: Mapped[list[str] | None] = mapped_column(_text_array())
 
 
 class RedteamRun(UUIDMixin, TimestampMixin, Base):

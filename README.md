@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–2 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests — plus the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, and custom endpoints with encrypted key storage). The eval engine, red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–3 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); and **dataset management** (upload/validate/preview/version JSONL & CSV datasets). The eval engine, red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -149,13 +149,34 @@ The backend decrypts the key in memory, sends a minimal completion via litellm, 
 
 **Local Ollama:** run Ollama (`ollama pull llama3`), then add a provider with `provider = ollama`, `model = llama3`, `endpoint_url = http://localhost:11434` and no API key.
 
+## Dataset Management
+
+Upload **JSONL** or **CSV** evaluation datasets, validate and preview them before saving, then store immutable versions. Full detail in [docs/datasets.md](docs/datasets.md).
+
+**Standard row fields:** `input` (required), `context`, `expected_output`, `metadata`, plus `domain` / `difficulty` / `tags`.
+
+**JSONL:**
+```jsonl
+{"id": "q001", "input": "What was Apple's revenue in Q3 2023?", "context": "Apple reported revenue of $81.8 billion...", "expected_output": "Apple's revenue in Q3 2023 was $81.8 billion.", "metadata": {"domain": "finance", "difficulty": "easy", "tags": ["earnings", "rag-qa"]}}
+```
+
+**CSV:**
+```csv
+id,input,context,expected_output,domain,difficulty,tags
+q001,"What is the capital of France?","France...","Paris","general","easy","geography"
+```
+
+**Validation rules:** `input` is required and non-empty; JSONL lines must be valid JSON objects; CSV must include an `input` column; empty files and datasets over 5,000 rows are rejected; duplicate ids and very long inputs are warnings. The `/datasets/validate` endpoint previews the first 20 rows without saving.
+
+**Upload flow:** choose file → validate & preview → save. The original file is stored locally (`backend/storage/`, git-ignored); the abstraction swaps cleanly for Supabase/S3 later. Demo datasets live in [`fixtures/datasets/`](fixtures/datasets/).
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–2 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–3 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
-3. Dataset management
+3. ✅ Dataset management
 4. Core eval engine (Celery)
 5. LLM-as-judge metrics
 6. RAG-specific metrics

@@ -36,23 +36,38 @@ from app.config import settings  # noqa: E402
 # Ensure the settings singleton reflects the test key (settings is cached).
 settings.ENCRYPTION_KEY = TEST_ENCRYPTION_KEY
 
+import pytest  # noqa: E402
+
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Organization, ProviderConfig  # noqa: E402
+from app.models import Dataset, DatasetRow, Organization, ProviderConfig  # noqa: E402
+
+# Tables created in the SQLite test DB (all use portable column types).
+_TEST_TABLES = [
+    Organization.__table__,
+    ProviderConfig.__table__,
+    Dataset.__table__,
+    DatasetRow.__table__,
+]
+
+
+@pytest.fixture(autouse=True)
+def _temp_storage(tmp_path, monkeypatch) -> None:
+    """Point the storage service at a per-test temporary directory."""
+    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path / "storage"))
 
 
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    """Create a fresh in-memory SQLite DB with only the tables Phase 2 needs."""
+    """Create a fresh in-memory SQLite DB with the portable tables tests need."""
     engine = create_async_engine(
         "sqlite+aiosqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     async with engine.begin() as conn:
-        # Create only the portable tables required by provider tests.
-        await conn.run_sync(lambda c: Organization.__table__.create(c, checkfirst=True))
-        await conn.run_sync(lambda c: ProviderConfig.__table__.create(c, checkfirst=True))
+        for table in _TEST_TABLES:
+            await conn.run_sync(lambda c, t=table: t.create(c, checkfirst=True))
 
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as session:
