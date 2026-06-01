@@ -1,0 +1,45 @@
+# EvalForge AI — Roadmap
+
+EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
+
+| Phase | Title | Definition of Done |
+|---|---|---|
+| **1 ✅** | **Project scaffolding** | `docker compose up` starts all services; `/api/v1/health` returns 200; one passing CI test; SaaS-style UI shell; full DB schema + migration. |
+| 2 | Provider integration | Connect any provider, encrypt key, test ping, get a completion in the UI (litellm). |
+| 3 | Dataset management | Upload a 100-row JSONL, preview rows, create a v2 fork. |
+| 4 | Core eval engine | Trigger an eval run, monitor progress, see latency/cost/relevance scores (Celery). |
+| 5 | LLM-as-judge metrics | Hallucination + factuality + toxicity scores with judge reasoning per row. |
+| 6 | RAG-specific metrics | RAG faithfulness working; PII leakage flags a test dataset; trace viewer complete. |
+| 7 | Red-teaming module | 24 built-in attacks; risk heatmap renders; no harmful payloads in repo. |
+| 8 | Dashboard & leaderboard | Leaderboard ranks correctly; time-series charts populate; run comparison shows deltas. |
+| 9 | Regression & CI gates | `evalforge gate check` exits 1 on threshold breach; GitHub Actions posts a PR comment. |
+| 10 | Synthetic data generation | Generate 50 valid JSONL rows for a domain in <60s. |
+| 11 | Reports & exports | Downloadable PDF report with scorecard, failure list, and risk summary. |
+| 12 | Polish & production-readiness | Live public URL; README GIFs; demo data seeded; zero broken UI pages. |
+
+## Phase 1 — what shipped
+
+**Backend**
+- FastAPI app factory with CORS, structured error envelope, JSON logging.
+- Health (`/health`, `/health/ready`, `/version`) endpoints.
+- Async SQLAlchemy engine + session dependency.
+- All 13 ORM models + initial Alembic migration (`0001_initial`).
+- Placeholder routers (providers, datasets, eval-suites, eval-runs, redteam, reports).
+- Service interface stubs (no real LLM calls).
+- pytest suite (health/version/ready/root/placeholder) — green.
+- ruff + black configured and clean.
+
+**Frontend**
+- Next.js 15 + TypeScript + Tailwind + shadcn-style primitives + Recharts.
+- Landing page with hero "Measure, break, and improve your LLM systems."
+- Dashboard shell (sidebar, top nav, responsive layout).
+- Dashboard with 6 KPI cards, recent-runs, risk summary chart, performance snapshot.
+- Polished empty states for all 9 sections.
+
+**Infra & docs**
+- Docker Compose (postgres, redis, backend, frontend).
+- `.env.example`, `.gitignore`, MIT `LICENSE`.
+- Typer CLI placeholder.
+- Demo fixtures (general QA dataset + benign red-team attacks).
+- Docs: architecture, roadmap, metrics, redteam-safety.
+- GitHub Actions `test.yml` (backend lint/test + frontend lint/build).

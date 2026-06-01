@@ -1,0 +1,89 @@
+"""FastAPI application factory for EvalForge AI."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import settings
+from app.errors import register_exception_handlers
+from app.logging_config import configure_logging, get_logger
+from app.routers import (
+    datasets,
+    eval_runs,
+    eval_suites,
+    health,
+    providers,
+    redteam,
+    reports,
+)
+
+configure_logging()
+logger = get_logger("evalforge.main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application startup/shutdown hooks."""
+    logger.info(
+        "Starting %s v%s (%s)",
+        settings.SERVICE_NAME,
+        settings.VERSION,
+        settings.ENVIRONMENT,
+    )
+    yield
+    logger.info("Shutting down %s", settings.SERVICE_NAME)
+
+
+def create_app() -> FastAPI:
+    """Build and configure the FastAPI application."""
+    app = FastAPI(
+        title=settings.PROJECT_NAME,
+        version=settings.VERSION,
+        description=(
+            "LLM Evaluation & Red-Teaming Suite — evaluate, benchmark, and "
+            "adversarially test LLM applications."
+        ),
+        openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        lifespan=lifespan,
+    )
+
+    # CORS — allow the Next.js frontend (and any configured origins).
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.BACKEND_CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Structured error envelope handlers.
+    register_exception_handlers(app)
+
+    # Mount routers under the versioned API prefix.
+    prefix = settings.API_V1_PREFIX
+    app.include_router(health.router, prefix=prefix)
+    app.include_router(providers.router, prefix=prefix)
+    app.include_router(datasets.router, prefix=prefix)
+    app.include_router(eval_suites.router, prefix=prefix)
+    app.include_router(eval_runs.router, prefix=prefix)
+    app.include_router(redteam.router, prefix=prefix)
+    app.include_router(reports.router, prefix=prefix)
+
+    @app.get("/", tags=["root"], summary="Root")
+    async def root() -> dict[str, str]:
+        return {
+            "service": settings.SERVICE_NAME,
+            "version": settings.VERSION,
+            "docs": "/docs",
+            "health": f"{prefix}/health",
+        }
+
+    return app
+
+
+app = create_app()

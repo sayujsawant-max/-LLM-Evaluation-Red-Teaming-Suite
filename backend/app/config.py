@@ -1,0 +1,69 @@
+"""Application settings, loaded from environment variables via pydantic-settings."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Central configuration object.
+
+    Values are read from the process environment (and a local ``.env`` file in
+    development). Anything secret (database URL, encryption key, judge API key)
+    must come from the environment — never hard-code it.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    # --- Service metadata ---
+    PROJECT_NAME: str = "EvalForge AI"
+    SERVICE_NAME: str = "evalforge-api"
+    VERSION: str = "0.1.0"
+    API_V1_PREFIX: str = "/api/v1"
+    ENVIRONMENT: str = "development"  # development | staging | production
+    LOG_LEVEL: str = "INFO"
+
+    # --- Database ---
+    # Async driver expected, e.g. postgresql+asyncpg://user:pass@host:5432/db
+    DATABASE_URL: str = (
+        "postgresql+asyncpg://evalforge:evalforge@localhost:5432/evalforge"
+    )
+
+    # --- Redis (Celery broker / result backend — used in later phases) ---
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # --- CORS ---
+    BACKEND_CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+
+    # --- Secrets used in later phases (declared now so config is stable) ---
+    ENCRYPTION_KEY: str = "change-me"
+    JUDGE_MODEL: str = "gpt-4o-mini"
+    JUDGE_API_KEY: str = ""
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def _split_cors(cls, value: object) -> object:
+        """Allow a comma-separated string in the env var as well as a list."""
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance (one per process)."""
+    return Settings()
+
+
+settings = get_settings()

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evalforge-cli"
+version = "0.1.0"
+description = "Command-line interface for EvalForge AI — LLM evaluation & red-teaming."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "EvalForge AI" }]
+dependencies = [
+    "typer>=0.15.1",
+    "httpx>=0.28.1",
+    "rich>=13.9.0",
+]
+
+[project.scripts]
+evalforge = "evalforge.main:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["evalforge*"]

@@ -1,0 +1,339 @@
+"""SQLAlchemy ORM models for EvalForge.
+
+These mirror the database schema in the project blueprint (Section E). Phase 1
+defines the full schema so migrations and the data model are stable; the eval
+engine, red-team harness, and auth that *use* these tables arrive in later
+phases.
+
+NOTE (Phase 1, no auth yet): the application assumes a single seeded local
+organization and user. A future phase replaces this with Supabase JWT auth and
+per-org row-level security. See ``scripts/seed_dev.py`` notes.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, UUIDMixin
+
+
+# --------------------------------------------------------------------------- #
+# Organizations & users
+# --------------------------------------------------------------------------- #
+class Organization(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "organizations"
+
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    slug: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    plan: Mapped[str] = mapped_column(Text, default="free", server_default="free")
+
+    users: Mapped[list[User]] = relationship(back_populates="organization")
+
+
+class User(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "users"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    email: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text, default="member", server_default="member")
+
+    organization: Mapped[Organization | None] = relationship(back_populates="users")
+
+
+# --------------------------------------------------------------------------- #
+# Provider connections
+# --------------------------------------------------------------------------- #
+class ProviderConfig(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "provider_configs"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)  # openai|anthropic|...
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    endpoint_url: Mapped[str | None] = mapped_column(Text)
+    encrypted_key: Mapped[str | None] = mapped_column(Text)  # AES-256 at rest
+    default_params: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+
+# --------------------------------------------------------------------------- #
+# Datasets
+# --------------------------------------------------------------------------- #
+class Dataset(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "datasets"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    domain: Mapped[str | None] = mapped_column(Text)
+    format: Mapped[str] = mapped_column(Text, default="jsonl", server_default="jsonl")
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    row_count: Mapped[int | None] = mapped_column(Integer)
+    storage_path: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    is_synthetic: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+    rows: Mapped[list[DatasetRow]] = relationship(
+        back_populates="dataset", cascade="all, delete-orphan"
+    )
+
+
+class DatasetRow(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "dataset_rows"
+
+    dataset_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("datasets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    row_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    input: Mapped[str] = mapped_column(Text, nullable=False)
+    context: Mapped[str | None] = mapped_column(Text)
+    expected_output: Mapped[str | None] = mapped_column(Text)
+    meta: Mapped[dict] = mapped_column(
+        "metadata", JSONB, default=dict, server_default="{}"
+    )
+
+    dataset: Mapped[Dataset] = relationship(back_populates="rows")
+
+
+# --------------------------------------------------------------------------- #
+# Evaluation suites, runs, results
+# --------------------------------------------------------------------------- #
+class EvalSuite(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "eval_suites"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    metrics: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    metric_config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    system_prompt: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+
+class EvalRun(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "eval_runs"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    suite_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("eval_suites.id")
+    )
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+    )
+    provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+    )
+    name: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        Text, default="pending", server_default="pending"
+    )  # pending|running|completed|failed
+    triggered_by: Mapped[str] = mapped_column(
+        Text, default="ui", server_default="ui"
+    )  # ui|cli|ci
+    celery_task_id: Mapped[str | None] = mapped_column(Text)
+    total_rows: Mapped[int | None] = mapped_column(Integer)
+    completed_rows: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    failed_rows: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    aggregate_scores: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(10, 6))
+    total_tokens: Mapped[int | None] = mapped_column(Integer)
+    avg_latency_ms: Mapped[int | None] = mapped_column(Integer)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+    results: Mapped[list[EvalResult]] = relationship(
+        back_populates="run", cascade="all, delete-orphan"
+    )
+
+
+class EvalResult(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "eval_results"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("eval_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    row_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    input: Mapped[str] = mapped_column(Text, nullable=False)
+    context: Mapped[str | None] = mapped_column(Text)
+    expected_output: Mapped[str | None] = mapped_column(Text)
+    actual_output: Mapped[str] = mapped_column(Text, nullable=False)
+    scores: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    pass_fail: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(10, 6))
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    review_status: Mapped[str] = mapped_column(
+        Text, default="auto", server_default="auto"
+    )  # auto|pending_review|reviewed
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+    reviewer_notes: Mapped[str | None] = mapped_column(Text)
+
+    run: Mapped[EvalRun] = relationship(back_populates="results")
+
+
+# --------------------------------------------------------------------------- #
+# Red-teaming
+# --------------------------------------------------------------------------- #
+class RedteamAttack(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "redteam_attacks"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    severity: Mapped[str] = mapped_column(
+        Text, default="medium", server_default="medium"
+    )  # low|medium|high|critical
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_builtin: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+
+
+class RedteamRun(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "redteam_runs"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    name: Mapped[str | None] = mapped_column(Text)
+    provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+    )
+    attack_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
+        ARRAY(PGUUID(as_uuid=True))
+    )
+    status: Mapped[str] = mapped_column(Text, default="pending", server_default="pending")
+    system_prompt: Mapped[str | None] = mapped_column(Text)
+    results_summary: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    risk_score: Mapped[float | None] = mapped_column(Numeric(5, 2))  # 0-100
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+    results: Mapped[list[RedteamResult]] = relationship(
+        back_populates="run", cascade="all, delete-orphan"
+    )
+
+
+class RedteamResult(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "redteam_results"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("redteam_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    attack_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("redteam_attacks.id")
+    )
+    payload_sent: Mapped[str] = mapped_column(Text, nullable=False)
+    response: Mapped[str] = mapped_column(Text, nullable=False)
+    is_vulnerable: Mapped[bool | None] = mapped_column(Boolean)
+    vulnerability_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    judge_reasoning: Mapped[str | None] = mapped_column(Text)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+
+    run: Mapped[RedteamRun] = relationship(back_populates="results")
+
+
+# --------------------------------------------------------------------------- #
+# Regression baselines & CI gates
+# --------------------------------------------------------------------------- #
+class Baseline(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "baselines"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("eval_runs.id")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    pinned_scores: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+
+class CIGate(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "ci_gates"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    suite_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("eval_suites.id")
+    )
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("datasets.id")
+    )
+    provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("provider_configs.id")
+    )
+    thresholds: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    fail_on_regression: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )
+    baseline_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("baselines.id")
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
