@@ -52,6 +52,22 @@ services:
       - ./backend:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
+  worker:
+    build: ./backend
+    container_name: evalforge-worker
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@postgres:5432/evalforge
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=info --concurrency=4
+
   frontend:
     build: ./frontend
     container_name: evalforge-frontend

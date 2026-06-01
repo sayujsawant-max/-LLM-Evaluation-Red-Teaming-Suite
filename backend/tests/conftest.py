@@ -40,7 +40,15 @@ import pytest  # noqa: E402
 
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Dataset, DatasetRow, Organization, ProviderConfig  # noqa: E402
+from app.models import (  # noqa: E402
+    Dataset,
+    DatasetRow,
+    EvalResult,
+    EvalRun,
+    EvalSuite,
+    Organization,
+    ProviderConfig,
+)
 
 # Tables created in the SQLite test DB (all use portable column types).
 _TEST_TABLES = [
@@ -48,6 +56,9 @@ _TEST_TABLES = [
     ProviderConfig.__table__,
     Dataset.__table__,
     DatasetRow.__table__,
+    EvalSuite.__table__,
+    EvalRun.__table__,
+    EvalResult.__table__,
 ]
 
 

@@ -54,9 +54,9 @@ async def test_root(client: AsyncClient) -> None:
 async def test_placeholder_router(client: AsyncClient) -> None:
     """Routers not yet implemented still return the standard placeholder envelope.
 
-    (Providers and datasets are real routers now; eval-suites remains a stub.)
+    (Providers/datasets/eval-suites/eval-runs are real now; reports remains a stub.)
     """
-    resp = await client.get(f"{API}/eval-suites")
+    resp = await client.get(f"{API}/reports")
     assert resp.status_code == 200
     body = resp.json()
     assert body["items"] == []

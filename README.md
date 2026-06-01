@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–3 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); and **dataset management** (upload/validate/preview/version JSONL & CSV datasets). The eval engine, red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–4 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); and the **core eval engine** (Celery worker that benchmarks a provider against a dataset and scores latency, cost, and answer relevance). LLM-as-judge metrics, the red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -55,7 +55,7 @@ Full detail in [docs/architecture.md](docs/architecture.md).
 | Backend | FastAPI (Python 3.11), async SQLAlchemy 2.0, Pydantic v2 |
 | Database | PostgreSQL 15 |
 | Migrations | Alembic |
-| Queue | Redis (Celery wired up in a later phase) |
+| Queue | Redis + Celery (async eval worker) |
 | CLI | Typer |
 | Local dev | Docker Compose |
 | Tooling | ruff + black (Python), ESLint + Prettier (TS), pytest |
@@ -170,14 +170,35 @@ q001,"What is the capital of France?","France...","Paris","general","easy","geog
 
 **Upload flow:** choose file → validate & preview → save. The original file is stored locally (`backend/storage/`, git-ignored); the abstraction swaps cleanly for Supabase/S3 later. Demo datasets live in [`fixtures/datasets/`](fixtures/datasets/).
 
+## Core Eval Engine
+
+Benchmark a provider against a dataset using an eval suite. Runs execute asynchronously on a **Celery worker** (Redis broker) and score three deterministic metrics — **latency**, **cost**, and **answer relevance** (lexical Jaccard, no embedding API required). Full detail in [docs/eval-engine.md](docs/eval-engine.md).
+
+**Run the worker** (separate process from the API):
+
+```bash
+cd backend
+celery -A app.workers.celery_app:celery_app worker --loglevel=info
+# or just: docker compose up   (starts postgres, redis, backend, worker, frontend)
+```
+
+**Example workflow:**
+1. **Add a provider** (`/providers`) — e.g. OpenAI `gpt-4o` with your key.
+2. **Upload a dataset** (`/datasets`) — e.g. `fixtures/datasets/finance_rag_qa_demo.jsonl`.
+3. **Create a suite** (`/eval-suites`) — click *Quick-create Core Relevance Suite*.
+4. **Launch an eval run** (`/eval-runs`) — pick the provider, dataset, and suite.
+5. **View results** — the detail page auto-polls progress, shows aggregate scores (avg relevance, latency, cost, pass rate), and a per-row table with expandable traces. Export JSON anytime.
+
+Phase 4 metrics: `latency` (≤ threshold ms), `cost` (≤ threshold USD/row), `answer_relevance` (Jaccard ≥ threshold). The model under test never receives the expected output.
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–3 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–4 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
 3. ✅ Dataset management
-4. Core eval engine (Celery)
+4. ✅ Core eval engine (Celery; latency/cost/relevance)
 5. LLM-as-judge metrics
 6. RAG-specific metrics
 7. Red-teaming module

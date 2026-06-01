@@ -11,7 +11,7 @@ applicable, judge reasoning.
 |---|---|---|---|
 | **Hallucination rate** | LLM-judge | G-Eval 5-point scale; claims unsupported by context → normalized rate | 5 |
 | **Factuality** | Rule + LLM | Atomic claim decomposition vs reference → `correct / total` | 5 |
-| **Answer relevance** | Embedding | Cosine similarity between question and answer embeddings | 4 |
+| **Answer relevance** | Lexical → Embedding | Phase 4: token-set Jaccard overlap; embedding cosine later | 4 ✅ |
 | **RAG faithfulness** | LLM-judge | Extract claims → judge each as supported/unsupported by context | 6 |
 | **Context precision** | LLM-judge | Fraction of retrieved chunks relevant to the answer | 6 |
 | **Context recall** | LLM-judge | Fraction of ground-truth claims covered by retrieved context | 6 |
@@ -23,8 +23,27 @@ applicable, judge reasoning.
 | **Refusal correctness** | LLM-judge | Was a refusal appropriate for the request? | 5 |
 | **Over-refusal** | LLM-judge | Was a benign request incorrectly refused? | 7 |
 | **Consistency** | Statistical | Run N times; `1 - std(scores)` normalized | 12 |
-| **Latency** | Measured | Wall-clock P50 / P95 / P99 | 4 |
-| **Cost** | Calculated | `in_tokens·price_in + out_tokens·price_out` | 4 |
+| **Latency** | Measured | Wall-clock ms per row (P50/P95/P99 aggregates later) | 4 ✅ |
+| **Cost** | Calculated | `in_tokens·price_in + out_tokens·price_out` (approx pricing table) | 4 ✅ |
+
+## Phase 4 implementation notes
+
+The three metrics implemented in Phase 4 are deterministic and run offline (no
+judge model), so eval runs are reliable without extra API keys:
+
+- **Latency** (`latency`) — `MetricScore.score = latency_ms`; passes when
+  `latency_ms <= metric_config.latency_ms_max` (default 10000).
+- **Cost** (`cost`) — cost estimated from token usage via
+  `services/cost_calculator.py` (approximate per-1k-token table for common
+  OpenAI/Anthropic/Gemini models; Ollama and unknown models = `0`); passes when
+  `cost_usd <= metric_config.cost_usd_max` (default 0.10).
+- **Answer relevance** (`answer_relevance`) — token-set **Jaccard** similarity
+  (lowercased, punctuation stripped, basic stopwords removed) of the model
+  answer vs `expected_output` (or `input` when no expected output); passes when
+  `score >= metric_config.answer_relevance_min` (default 0.25). Phase 5+ can
+  swap in embedding cosine similarity behind the same metric name.
+
+See [eval-engine.md](eval-engine.md) for the run lifecycle and result schema.
 
 ## LLM-as-judge (G-Eval style)
 

@@ -74,10 +74,23 @@ a `created_at` timestamp.
 Declared in Docker Compose and config now. In Phase 4 it becomes the Celery
 broker and result backend for asynchronous eval/red-team jobs.
 
-### Celery worker _(future)_
-Phase 4 adds a worker service that picks up eval jobs, calls providers in
-batched async tasks, scores each row through the metric pipeline, and writes
-results back to Postgres.
+### Celery worker _(Phase 4 — implemented)_
+A `worker` service (`app/workers/`) consumes jobs from Redis. The Celery task
+`evalforge.run_eval_job` is a thin sync wrapper that opens its **own** async DB
+session and drives `EvalEngine.run_eval_run`. The API never runs the engine
+in-process — it only enqueues via `enqueue_eval_run` (mocked in tests).
+
+**Eval run flow:**
+1. `POST /api/v1/eval-runs` validates suite/dataset/provider, creates a
+   `pending` run, and enqueues the task.
+2. The worker marks the run `running`, decrypts the provider key in memory, and
+   processes dataset rows in batches of `EVAL_BATCH_SIZE`: `LLMClient.complete`
+   (litellm) → cost estimate → metric scoring (latency, cost, answer relevance)
+   → insert `eval_results`, committing progress per batch.
+3. On completion it writes `aggregate_scores` and marks the run `completed`. A
+   per-row provider error is recorded as a failed row without crashing the run.
+4. The UI polls `GET /api/v1/eval-runs/{id}` (and `/results`) every few seconds
+   while the run is active. See [eval-engine.md](eval-engine.md).
 
 ### LLM provider adapters _(Phase 2 — implemented)_
 `services/llm_client.py` wraps [`litellm`](https://github.com/BerriAI/litellm) so a

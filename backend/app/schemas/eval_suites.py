@@ -1,0 +1,56 @@
+"""Pydantic schemas for evaluation suites."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# The default "Core Relevance Suite" used by the run launcher.
+DEFAULT_SUITE_NAME = "Core Relevance Suite"
+DEFAULT_SUITE_METRICS = ["latency", "cost", "answer_relevance"]
+DEFAULT_SUITE_CONFIG: dict[str, Any] = {
+    "latency_ms_max": 10000,
+    "cost_usd_max": 0.10,
+    "answer_relevance_min": 0.25,
+}
+
+
+class EvalSuiteCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    description: str | None = None
+    metrics: list[str] = Field(default_factory=lambda: list(DEFAULT_SUITE_METRICS))
+    metric_config: dict[str, Any] = Field(default_factory=dict)
+    system_prompt: str | None = None
+    tags: list[str] | None = None
+
+
+class EvalSuiteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    metrics: list[str] | None = None
+    metric_config: dict[str, Any] | None = None
+    system_prompt: str | None = None
+    tags: list[str] | None = None
+
+
+class EvalSuiteResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    description: str | None = None
+    metrics: list[str]
+    metric_config: dict[str, Any] = Field(default_factory=dict)
+    system_prompt: str | None = None
+    tags: list[str] | None = None
+    created_at: datetime
+
+
+class EvalSuiteListResponse(BaseModel):
+    items: list[EvalSuiteResponse] = Field(default_factory=list)
+    total: int = 0

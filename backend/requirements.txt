@@ -22,6 +22,10 @@ litellm==1.57.4
 # AES-256-GCM encryption for provider API keys at rest.
 cryptography==44.0.0
 
+# --- Async job queue (Phase 4 eval engine) ---
+celery==5.4.0
+redis==5.2.1
+
 # --- Testing ---
 pytest==8.3.4
 pytest-asyncio==0.25.2
@@ -33,5 +37,4 @@ aiosqlite==0.20.0
 ruff==0.8.6
 black==24.10.0
 
-# NOTE: litellm, celery, redis, detoxify, spacy, etc. are added in the phases
-# that use them (2-7), keeping the Phase 1 image small.
+# NOTE: detoxify, spacy, etc. are added in the phases that use them (5-7).

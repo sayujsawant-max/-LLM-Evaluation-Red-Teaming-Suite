@@ -16,6 +16,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from app.config import settings
+
 logger = logging.getLogger("evalforge.llm_client")
 
 DEFAULT_TEST_PROMPT = "Reply with exactly: EvalForge provider connection OK"
@@ -36,6 +38,52 @@ class ProviderTestResult:
     completion_tokens: int | None = None
     total_tokens: int | None = None
     error: str | None = None
+
+
+@dataclass
+class LLMCompletionResult:
+    """Provider-agnostic result of a single eval completion."""
+
+    text: str
+    latency_ms: int
+    raw_provider: str
+    raw_model: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    cost_usd: float | None = None
+    error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None
+
+
+def build_eval_messages(
+    input_text: str,
+    context: str | None = None,
+    system_prompt: str | None = None,
+) -> list[dict[str, str]]:
+    """Construct the chat messages for an eval completion.
+
+    The expected/golden output is **never** included — the model must answer
+    blind. Context (if present) is clearly delimited so the model knows to use
+    it.
+    """
+    messages: list[dict[str, str]] = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+
+    if context:
+        user = (
+            "Use the following context to answer the question.\n\n"
+            f"Context:\n{context}\n\n"
+            f"Question:\n{input_text}"
+        )
+    else:
+        user = input_text
+    messages.append({"role": "user", "content": user})
+    return messages
 
 
 async def _acompletion(**kwargs: Any) -> Any:
@@ -168,5 +216,69 @@ class LLMClient:
             model=model,
             response_text=_extract_text(response),
             latency_ms=latency_ms,
+            **usage,
+        )
+
+    async def complete(
+        self,
+        *,
+        provider: str,
+        model: str,
+        input_text: str,
+        api_key: str | None = None,
+        endpoint_url: str | None = None,
+        context: str | None = None,
+        system_prompt: str | None = None,
+        default_params: dict[str, Any] | None = None,
+    ) -> LLMCompletionResult:
+        """Run a single completion for an eval row.
+
+        On any provider error this returns a result with ``error`` set (and an
+        empty ``text``) rather than raising, so the eval engine can record the
+        failed row and continue. Secrets are never logged or echoed in errors.
+        """
+        params = default_params or {}
+        model_string = _build_model_string(provider, model)
+        messages = build_eval_messages(input_text, context, system_prompt)
+
+        kwargs: dict[str, Any] = {
+            "model": model_string,
+            "messages": messages,
+            "timeout": settings.EVAL_PROVIDER_TIMEOUT_SECONDS,
+            "num_retries": settings.EVAL_MAX_RETRIES,
+        }
+        if "max_tokens" in params:
+            kwargs["max_tokens"] = params["max_tokens"]
+        if "temperature" in params:
+            kwargs["temperature"] = params["temperature"]
+        if api_key:
+            kwargs["api_key"] = api_key
+        if endpoint_url:
+            kwargs["api_base"] = endpoint_url
+
+        logger.info(
+            "Eval completion",
+            extra={"provider": provider, "model": model_string},
+        )
+
+        start = time.perf_counter()
+        try:
+            response = await _acompletion(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - sanitize + report all failures
+            return LLMCompletionResult(
+                text="",
+                latency_ms=int((time.perf_counter() - start) * 1000),
+                raw_provider=provider,
+                raw_model=model_string,
+                error=_sanitize_error(exc, api_key),
+            )
+
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        usage = _extract_usage(response)
+        return LLMCompletionResult(
+            text=_extract_text(response) or "",
+            latency_ms=latency_ms,
+            raw_provider=provider,
+            raw_model=model_string,
             **usage,
         )

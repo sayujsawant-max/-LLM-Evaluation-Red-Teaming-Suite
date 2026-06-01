@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     # Hard cap on dataset rows accepted in Phase 3.
     MAX_DATASET_ROWS: int = 5000
 
+    # --- Eval engine (Phase 4) ---
+    EVAL_BATCH_SIZE: int = 5
+    EVAL_MAX_RETRIES: int = 2
+    EVAL_PROVIDER_TIMEOUT_SECONDS: int = 60
+
     # --- CORS ---
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

@@ -9,6 +9,16 @@ import type {
   DatasetRowsResponse,
   DatasetUploadResponse,
   DatasetValidationResponse,
+  EvalResultsResponse,
+  EvalRun,
+  EvalRunFilters,
+  EvalRunLaunchPayload,
+  EvalRunLaunchResponse,
+  EvalRunListResponse,
+  EvalRunResultsParams,
+  EvalSuite,
+  EvalSuiteCreatePayload,
+  EvalSuiteListResponse,
   HealthResponse,
   Provider,
   ProviderCreatePayload,
@@ -131,6 +141,42 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  // ---- Eval suites ----
+  listEvalSuites: () => request<EvalSuiteListResponse>("/eval-suites"),
+  createEvalSuite: (payload: EvalSuiteCreatePayload) =>
+    request<EvalSuite>("/eval-suites", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateEvalSuite: (id: string, payload: Partial<EvalSuiteCreatePayload>) =>
+    request<EvalSuite>(`/eval-suites/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteEvalSuite: (id: string) =>
+    request<void>(`/eval-suites/${id}`, { method: "DELETE" }),
+
+  // ---- Eval runs ----
+  listEvalRuns: (filters: EvalRunFilters = {}) =>
+    request<EvalRunListResponse>(`/eval-runs${qs(filters as Record<string, unknown>)}`),
+  launchEvalRun: (payload: EvalRunLaunchPayload) =>
+    request<EvalRunLaunchResponse>("/eval-runs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getEvalRun: (id: string) => request<EvalRun>(`/eval-runs/${id}`),
+  getEvalRunResults: (id: string, params: EvalRunResultsParams = {}) =>
+    request<EvalResultsResponse>(
+      `/eval-runs/${id}/results${qs(params as Record<string, unknown>)}`
+    ),
+  cancelEvalRun: (id: string) =>
+    request<{ run: EvalRun; message: string }>(`/eval-runs/${id}/cancel`, {
+      method: "POST",
+    }),
+  exportEvalRunUrl: (id: string) => `${API_V1}/eval-runs/${id}/export`,
+  exportEvalRun: (id: string) =>
+    request<{ run: EvalRun; results: unknown[] }>(`/eval-runs/${id}/export`),
 };
 
 export { API_BASE, API_V1 };

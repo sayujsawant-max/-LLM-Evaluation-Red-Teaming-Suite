@@ -7,7 +7,7 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 | **1 ✅** | **Project scaffolding** | `docker compose up` starts all services; `/api/v1/health` returns 200; one passing CI test; SaaS-style UI shell; full DB schema + migration. |
 | **2 ✅** | **Provider integration** | Connect any provider, encrypt key (AES-256-GCM), test connection, manage from the UI (litellm). |
 | **3 ✅** | **Dataset management** | Upload/validate JSONL & CSV, preview rows, paginate, update metadata, fork a v2 version, delete. |
-| 4 | Core eval engine | Trigger an eval run, monitor progress, see latency/cost/relevance scores (Celery). |
+| **4 ✅** | **Core eval engine** | Launch an eval run, Celery worker processes rows, latency/cost/relevance scored, live progress, JSON export. |
 | 5 | LLM-as-judge metrics | Hallucination + factuality + toxicity scores with judge reasoning per row. |
 | 6 | RAG-specific metrics | RAG faithfulness working; PII leakage flags a test dataset; trace viewer complete. |
 | 7 | Red-teaming module | 24 built-in attacks; risk heatmap renders; no harmful payloads in repo. |
@@ -84,3 +84,23 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 **Docs/fixtures**
 - New `docs/datasets.md`; README Dataset Management section; architecture update.
 - Demo fixtures: `finance_rag_qa_demo.jsonl`, `safety_qa_demo.jsonl`, `general_qa_demo.csv` (benign).
+
+## Phase 4 — what shipped
+
+**Backend**
+- Celery app + worker (`app/workers/`), Redis broker; `run_eval_job` task + `enqueue_eval_run` helper.
+- `LLMClient.complete` + `LLMCompletionResult` (expected output never sent to the model).
+- `cost_calculator.py` (approximate per-1k-token pricing table).
+- Metrics package (`base`, `latency`, `cost`, deterministic Jaccard `relevance`) + registry.
+- `EvalEngine`: batched row processing → metric scoring → `eval_results` → aggregates; per-row error isolation; best-effort cancel.
+- Eval suite CRUD + eval run lifecycle router (launch/list/status/results/result-detail/cancel/JSON-export).
+- `EVAL_BATCH_SIZE`/`EVAL_MAX_RETRIES`/`EVAL_PROVIDER_TIMEOUT_SECONDS` config; `worker` service in docker-compose.
+- 25 new tests — 73 total green, all mocked (no Redis/LLM).
+
+**Frontend**
+- Real `/eval-suites` (list/create/quick-create default/delete) and `/eval-runs` (launch dialog, cards, status filter, auto-refresh).
+- `/eval-runs/[id]`: live progress, aggregate summary, paginated results table with expandable traces, search + flagged filter, JSON export, 3s polling.
+- Components: launch-dialog, run-card, status-badge, progress, score-summary, results-table; API client + types.
+
+**Docs**
+- New `docs/eval-engine.md`; README Core Eval Engine section; architecture + metrics updates.
