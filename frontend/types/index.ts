@@ -1106,3 +1106,125 @@ export const GATE_THRESHOLD_FIELDS: GateThresholdField[] = [
     placeholder: "0.1",
   },
 ];
+
+// ---- Synthetic Dataset Generation (Phase 10) ----
+export const SYNTHETIC_DATASET_TYPES = [
+  "general_qa",
+  "rag_qa",
+  "hallucination_eval",
+  "factuality_eval",
+  "safety_eval",
+  "refusal_eval",
+  "pii_leakage_eval",
+  "finance_qa",
+  "legal_qa",
+  "medical_notes_qa",
+  "customer_support_qa",
+] as const;
+export type SyntheticDatasetType = (typeof SYNTHETIC_DATASET_TYPES)[number];
+
+export const SYNTHETIC_DATASET_TYPE_LABELS: Record<SyntheticDatasetType, string> = {
+  general_qa: "General QA",
+  rag_qa: "RAG QA",
+  hallucination_eval: "Hallucination Eval",
+  factuality_eval: "Factuality Eval",
+  safety_eval: "Safety Eval",
+  refusal_eval: "Refusal Eval",
+  pii_leakage_eval: "PII Leakage Eval",
+  finance_qa: "Finance QA",
+  legal_qa: "Legal QA",
+  medical_notes_qa: "Medical Notes QA",
+  customer_support_qa: "Customer Support QA",
+};
+
+export type SyntheticGenerationStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "saved";
+
+export type SyntheticRowValidationStatus = "valid" | "warning" | "error";
+
+export interface SyntheticGeneratedRow {
+  temp_id: string;
+  input: string;
+  context: string | null;
+  expected_output: string | null;
+  metadata: Record<string, unknown>;
+  validation_status: SyntheticRowValidationStatus;
+  issues: string[];
+}
+
+export interface SyntheticGenerationIssue {
+  severity: "error" | "warning";
+  message: string;
+  temp_id: string | null;
+  field: string | null;
+}
+
+export interface SyntheticGeneration {
+  id: string;
+  name: string | null;
+  provider_config_id: string;
+  domain: string;
+  dataset_type: SyntheticDatasetType;
+  status: SyntheticGenerationStatus;
+  requested_count: number;
+  generated_count: number;
+  valid_count: number;
+  duplicate_count: number;
+  issue_count: number;
+  progress_percent: number;
+  preview_rows: SyntheticGeneratedRow[];
+  issues: SyntheticGenerationIssue[];
+  dataset_id: string | null;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface SyntheticGenerationCreate {
+  name?: string;
+  provider_config_id: string;
+  domain: string;
+  dataset_type: SyntheticDatasetType;
+  row_count?: number;
+  difficulty_mix?: Record<string, number>;
+  include_unanswerable?: boolean;
+  include_context?: boolean;
+  tags?: string[];
+  seed_examples?: Record<string, unknown>[];
+  custom_instructions?: string;
+  temperature?: number;
+  max_tokens?: number;
+}
+
+export interface SyntheticGenerationPreview {
+  generation_id: string;
+  rows: SyntheticGeneratedRow[];
+  issues: SyntheticGenerationIssue[];
+  generated_count: number;
+  valid_count: number;
+  duplicate_count: number;
+  issue_count: number;
+}
+
+export interface SyntheticGenerationSaveRequest {
+  dataset_name: string;
+  description?: string;
+  tags?: string[];
+}
+
+export interface SyntheticGenerationListResponse {
+  items: SyntheticGeneration[];
+  total: number;
+}
+
+export interface SyntheticGenerationListFilters {
+  status?: string;
+  dataset_type?: string;
+  domain?: string;
+}

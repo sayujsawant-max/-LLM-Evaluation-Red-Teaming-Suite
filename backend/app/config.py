@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     REDTEAM_ENABLE_CRITICAL: bool = False
     REDTEAM_MAX_ATTACKS_PER_RUN: int = 50
 
+    # --- Synthetic dataset generation (Phase 10) ---
+    SYNTHETIC_MAX_ROWS: int = 200
+    SYNTHETIC_DEFAULT_ROWS: int = 50
+    SYNTHETIC_GENERATION_TIMEOUT_SECONDS: int = 60
+
     # --- CORS ---
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

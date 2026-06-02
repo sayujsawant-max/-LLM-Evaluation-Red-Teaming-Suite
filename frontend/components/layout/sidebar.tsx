@@ -15,6 +15,7 @@ import {
   GitPullRequestArrow,
   Settings,
   FlaskConical,
+  Sparkles,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ export const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/providers", label: "Providers", icon: Plug },
   { href: "/datasets", label: "Datasets", icon: Database },
+  { href: "/synthetic", label: "Synthetic", icon: Sparkles },
   { href: "/eval-suites", label: "Eval Suites", icon: ListChecks },
   { href: "/eval-runs", label: "Eval Runs", icon: PlayCircle },
   { href: "/redteam", label: "Red Team", icon: ShieldAlert },

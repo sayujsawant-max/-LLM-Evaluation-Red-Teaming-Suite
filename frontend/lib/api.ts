@@ -58,6 +58,13 @@ import type {
   CIGateCreatePayload,
   CIGateListResponse,
   CIGateUpdatePayload,
+  SyntheticGeneration,
+  SyntheticGeneratedRow,
+  SyntheticGenerationCreate,
+  SyntheticGenerationListFilters,
+  SyntheticGenerationListResponse,
+  SyntheticGenerationPreview,
+  SyntheticGenerationSaveRequest,
 } from "@/types";
 
 const API_BASE =
@@ -316,6 +323,43 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ run_id: runId }),
     }),
+
+  // ---- Synthetic dataset generation ----
+  listSyntheticGenerations: (filters: SyntheticGenerationListFilters = {}) =>
+    request<SyntheticGenerationListResponse>(
+      `/synthetic/generations${qs(filters as Record<string, unknown>)}`
+    ),
+  createSyntheticGeneration: (payload: SyntheticGenerationCreate) =>
+    request<SyntheticGeneration>("/synthetic/generations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSyntheticGeneration: (id: string) =>
+    request<SyntheticGeneration>(`/synthetic/generations/${id}`),
+  getSyntheticGenerationPreview: (id: string) =>
+    request<SyntheticGenerationPreview>(`/synthetic/generations/${id}/preview`),
+  updateSyntheticGenerationRows: (id: string, rows: SyntheticGeneratedRow[]) =>
+    request<SyntheticGenerationPreview>(`/synthetic/generations/${id}/rows`, {
+      method: "PUT",
+      body: JSON.stringify({ rows }),
+    }),
+  deleteSyntheticGenerationRow: (id: string, tempId: string) =>
+    request<SyntheticGenerationPreview>(
+      `/synthetic/generations/${id}/rows/${encodeURIComponent(tempId)}`,
+      { method: "DELETE" }
+    ),
+  saveSyntheticGeneration: (id: string, payload: SyntheticGenerationSaveRequest) =>
+    request<{ dataset: Dataset; message: string }>(
+      `/synthetic/generations/${id}/save`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+  cancelSyntheticGeneration: (id: string) =>
+    request<{ generation: SyntheticGeneration; message: string }>(
+      `/synthetic/generations/${id}/cancel`,
+      { method: "POST" }
+    ),
+  deleteSyntheticGeneration: (id: string) =>
+    request<void>(`/synthetic/generations/${id}`, { method: "DELETE" }),
 };
 
 export { API_BASE, API_V1 };

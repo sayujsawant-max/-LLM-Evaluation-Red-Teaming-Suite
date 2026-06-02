@@ -179,6 +179,27 @@ Phase 9 adds baseline pinning, regression detection, a gate-check endpoint, the
 `evalforge` CLI, and a GitHub Actions workflow that fails a PR when thresholds
 are crossed.
 
+### Synthetic dataset generation
+Phase 10 adds `SyntheticDatasetGenerator` (`services/synthetic_generator.py`),
+driven by the Celery worker. A `synthetic_generations` row tracks a job; the
+generator builds a JSONL-only prompt (`services/synthetic_prompts.py`), calls the
+provider through `LLMClient`, then parses → normalizes (`dataset_parser`) →
+deduplicates → validates the rows, storing them as JSON for preview/edit. On
+**save**, it materializes a `Dataset(is_synthetic=true)` + `dataset_rows` and a
+JSONL copy in storage. Only benign examples are generated (safety guardrails are
+always in the prompt); provider keys are decrypted in memory only and errors are
+sanitized. Endpoints live under `/api/v1/synthetic`.
+
+**Request flow for a synthetic generation**
+1. UI/CLI `POST /api/v1/synthetic/generations` → backend creates a `pending`
+   record and enqueues a Celery task.
+2. Worker builds the prompt, calls the provider, parses/validates/deduplicates
+   the JSONL, and stores rows + issues → `completed` (or `failed`).
+3. UI polls `GET /api/v1/synthetic/generations/{id}`; the user previews, edits,
+   or deletes rows (which revalidate).
+4. `POST .../save` creates the synthetic dataset, which then appears in
+   `/datasets` and can be used by the eval engine like any other dataset.
+
 ## Request flow for an eval run (target design)
 1. UI/CLI `POST /api/v1/eval-runs` → backend creates a run record and enqueues a
    Celery task.

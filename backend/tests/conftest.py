@@ -53,6 +53,7 @@ from app.models import (  # noqa: E402
     RedteamAttack,
     RedteamResult,
     RedteamRun,
+    SyntheticGeneration,
 )
 
 # Tables created in the SQLite test DB (all use portable column types).
@@ -69,6 +70,7 @@ _TEST_TABLES = [
     RedteamResult.__table__,
     Baseline.__table__,
     CIGate.__table__,
+    SyntheticGeneration.__table__,
 ]
 
 

@@ -21,6 +21,7 @@ from app.routers import (
     providers,
     redteam,
     reports,
+    synthetic,
 )
 
 configure_logging()
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(baselines.router, prefix=prefix)
     app.include_router(ci_gates.router, prefix=prefix)
     app.include_router(reports.router, prefix=prefix)
+    app.include_router(synthetic.router, prefix=prefix)
 
     @app.get("/", tags=["root"], summary="Root")
     async def root() -> dict[str, str]:

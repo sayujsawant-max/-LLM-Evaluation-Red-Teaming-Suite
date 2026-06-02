@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–8 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template). Auth and the synthetic-data/reports phases land later — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–10 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template); and **synthetic dataset generation** (LLM-generated, validated, deduplicated golden sets saved as `is_synthetic` datasets). Auth, reports, and final production polish land later — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -299,9 +299,20 @@ evalforge gate check --gate-id <gate_id> --run-id <run_id> --json   # machine-re
 
 In the UI, the **Gate Check** tab runs the same check and shows a violations table plus a one-click **copy CLI command**.
 
+## Synthetic Dataset Generation
+
+Phase 10 lets you **generate evaluation datasets with an LLM**, preview/edit/validate the rows, and save them as normal datasets flagged *synthetic*. Full detail in [docs/synthetic-generation.md](docs/synthetic-generation.md).
+
+- **Supported types** — `general_qa`, `rag_qa`, `hallucination_eval`, `factuality_eval`, `safety_eval`, `refusal_eval`, `pii_leakage_eval`, `finance_qa`, `legal_qa`, `medical_notes_qa`, `customer_support_qa`.
+- **Workflow** — open **Synthetic** → choose a provider, domain, type, row count, difficulty mix, and optional seed examples → **Start**. A Celery worker prompts the provider for **JSONL**, then the system parses (tolerating code fences/prose/bad lines), normalizes, validates, and deduplicates the rows. Preview and edit/delete rows, then **Save as dataset** — it appears in `/datasets` with `is_synthetic=true`.
+- **Save behavior** — only non-error rows are saved; saving creates a `Dataset` + `dataset_rows` and a JSONL copy in storage, and links the dataset back to the generation.
+- **Safety** — only benign examples are generated; safety/refusal/PII types use harmless proxy tasks and clearly fake/demo data; medical/legal examples are educational, not advice. Provider API keys are never exposed.
+
+> ⚠️ A generation makes **one provider call** (no judge). **Automated tests mock all provider calls — no real API spend, no Redis required.**
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–9 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–10 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
@@ -312,7 +323,7 @@ EvalForge is built in **12 phases**. Phases 1–9 are complete. See [docs/roadma
 7. ✅ Red-teaming module (benign attacks, risk score, heatmap)
 8. ✅ Analytics dashboard, leaderboard & run comparison
 9. ✅ Regression & CI gates + CLI (baselines, gate checks, GitHub Actions)
-10. Synthetic data generation
+10. ✅ Synthetic data generation (LLM-generated datasets; preview/edit/validate/save)
 11. Reports & exports
 12. Polish & production-readiness
 

@@ -192,3 +192,19 @@ EvalForge is delivered in **12 phases**. Phases 1–9 are complete.
 
 **Docs**
 - New `docs/ci-gates.md` + `docs/cli.md`; README + architecture + roadmap updates.
+
+## Phase 10 — what shipped
+
+**Backend**
+- `app/schemas/synthetic.py` (generation create/response/preview/save schemas + the 11 supported dataset types) and `app/models/entities.py::SyntheticGeneration` (history row; rows/issues/config in JSON until saved). Migration `0004_synthetic_generations`.
+- `app/services/synthetic_prompts.py`: `build_synthetic_dataset_prompt`, `get_dataset_type_instructions`, `get_safety_guardrails` — JSONL-only contract, per-type requirements, difficulty distribution, unanswerable rows, and always-on safety guardrails.
+- `app/services/synthetic_generator.py` (`SyntheticDatasetGenerator`): build prompt → `LLMClient.complete` → robust JSONL parse (fences/prose/bad lines) → `dataset_parser.normalize_dataset_row` → dedupe (exact + near-duplicate input) → per-row quality validation → store. `save_generation_as_dataset` creates a `Dataset(is_synthetic=true)` + `dataset_rows` + a JSONL copy in storage. Provider keys decrypted in memory only; errors sanitized; fails on provider error / zero parsed / zero valid.
+- `app/workers/eval_tasks.py`: `run_synthetic_generation_job` + `enqueue_synthetic_generation`.
+- `app/routers/synthetic.py` under `/api/v1/synthetic`: list/create/get generations, preview, edit rows (PUT), delete row, save, cancel, delete. Registered in `main.py`.
+- 38 new tests (prompt builder, parser, dedup, generation service with mocked LLM, save/cancel/edit, API) — **221 backend + 10 CLI green**, no real LLM calls, no Redis. ruff + black clean.
+
+**Frontend**
+- `/synthetic` (generator form + history) and `/synthetic/[id]` (status, progress, counts, validation panel, preview/edit table, save dialog) with auto-poll while pending/running. 9 components in `components/synthetic/`. Sidebar gains **Synthetic**. API client methods + types.
+
+**Docs/fixtures/env**
+- New `docs/synthetic-generation.md`; README + architecture + roadmap updates; `fixtures/datasets/synthetic_generation_seed_examples.jsonl` (safe rag_qa/refusal_eval/finance_qa/customer_support_qa seeds); `.env.example` `SYNTHETIC_*` settings.

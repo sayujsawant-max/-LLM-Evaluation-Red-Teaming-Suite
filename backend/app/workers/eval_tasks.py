@@ -17,6 +17,7 @@ from app.database import AsyncSessionLocal
 from app.logging_config import get_logger
 from app.services.eval_engine import EvalEngine
 from app.services.redteam_engine import RedTeamEngine
+from app.services.synthetic_generator import SyntheticDatasetGenerator
 from app.workers.celery_app import celery_app
 
 logger = get_logger("evalforge.eval_tasks")
@@ -30,6 +31,11 @@ async def _run(run_id: uuid.UUID) -> None:
 async def _run_redteam(run_id: uuid.UUID) -> None:
     async with AsyncSessionLocal() as db:
         await RedTeamEngine(db).run_redteam_run(run_id)
+
+
+async def _run_synthetic(generation_id: uuid.UUID) -> None:
+    async with AsyncSessionLocal() as db:
+        await SyntheticDatasetGenerator(db).run_generation(generation_id)
 
 
 @celery_app.task(name="evalforge.run_eval_job", bind=True, max_retries=0)
@@ -48,6 +54,14 @@ def run_redteam_job(self, redteam_run_id: str) -> str:  # noqa: ANN001 - Celery 
     return redteam_run_id
 
 
+@celery_app.task(name="evalforge.run_synthetic_generation_job", bind=True, max_retries=0)
+def run_synthetic_generation_job(self, generation_id: str) -> str:  # noqa: ANN001
+    """Process a synthetic dataset generation. ``generation_id`` is a UUID string."""
+    logger.info("Worker picked up synthetic generation %s", generation_id)
+    asyncio.run(_run_synthetic(uuid.UUID(generation_id)))
+    return generation_id
+
+
 def enqueue_eval_run(run_id: uuid.UUID) -> str:
     """Enqueue an eval run and return the Celery task id.
 
@@ -61,4 +75,10 @@ def enqueue_eval_run(run_id: uuid.UUID) -> str:
 def enqueue_redteam_run(redteam_run_id: uuid.UUID) -> str:
     """Enqueue a red-team run and return the Celery task id."""
     async_result = run_redteam_job.delay(str(redteam_run_id))
+    return async_result.id
+
+
+def enqueue_synthetic_generation(generation_id: uuid.UUID) -> str:
+    """Enqueue a synthetic generation job and return the Celery task id."""
+    async_result = run_synthetic_generation_job.delay(str(generation_id))
     return async_result.id

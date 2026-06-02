@@ -18,6 +18,7 @@ from app.models.entities import (
     RedteamAttack,
     RedteamResult,
     RedteamRun,
+    SyntheticGeneration,
     User,
 )
 
@@ -38,4 +39,5 @@ __all__ = [
     "RedteamResult",
     "Baseline",
     "CIGate",
+    "SyntheticGeneration",
 ]

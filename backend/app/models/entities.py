@@ -336,6 +336,53 @@ class Baseline(UUIDMixin, TimestampMixin, Base):
     )
 
 
+class SyntheticGeneration(UUIDMixin, TimestampMixin, Base):
+    """A synthetic dataset generation job (Phase 10).
+
+    Generated rows live in JSON for Phase 10 simplicity; only when the user
+    explicitly *saves* a generation do we create real ``datasets`` /
+    ``dataset_rows`` records (with ``is_synthetic=true``).
+    """
+
+    __tablename__ = "synthetic_generations"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("organizations.id")
+    )
+    name: Mapped[str | None] = mapped_column(Text)
+    provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("provider_configs.id")
+    )
+    domain: Mapped[str] = mapped_column(Text, nullable=False)
+    dataset_type: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        Text, default="pending", server_default="pending"
+    )  # pending|running|completed|failed|cancelled|saved
+    requested_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    generated_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    valid_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    issue_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    progress_percent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    generation_config: Mapped[dict] = mapped_column(
+        JSONType, default=dict, server_default="{}"
+    )
+    generated_rows: Mapped[list] = mapped_column(
+        JSONType, default=list, server_default="[]"
+    )
+    issues: Mapped[list] = mapped_column(JSONType, default=list, server_default="[]")
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("datasets.id")
+    )
+    celery_task_id: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("users.id")
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CIGate(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "ci_gates"
 
