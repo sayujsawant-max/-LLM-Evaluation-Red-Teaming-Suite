@@ -12,6 +12,8 @@ from app.errors import register_exception_handlers
 from app.logging_config import configure_logging, get_logger
 from app.routers import (
     analytics,
+    baselines,
+    ci_gates,
     datasets,
     eval_runs,
     eval_suites,
@@ -74,6 +76,8 @@ def create_app() -> FastAPI:
     app.include_router(eval_runs.router, prefix=prefix)
     app.include_router(redteam.router, prefix=prefix)
     app.include_router(analytics.router, prefix=prefix)
+    app.include_router(baselines.router, prefix=prefix)
+    app.include_router(ci_gates.router, prefix=prefix)
     app.include_router(reports.router, prefix=prefix)
 
     @app.get("/", tags=["root"], summary="Root")

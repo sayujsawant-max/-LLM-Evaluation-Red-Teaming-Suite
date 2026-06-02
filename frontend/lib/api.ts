@@ -49,6 +49,15 @@ import type {
   RedTeamRunComparison,
   RiskTrendResponse,
   TrendParams,
+  Baseline,
+  BaselineCompareResponse,
+  BaselineCreatePayload,
+  BaselineListResponse,
+  CIGate,
+  CIGateCheckResponse,
+  CIGateCreatePayload,
+  CIGateListResponse,
+  CIGateUpdatePayload,
 } from "@/types";
 
 const API_BASE =
@@ -275,6 +284,38 @@ export const api = {
     request<RedTeamRunComparison>(
       `/analytics/compare/redteam-runs${qs({ run_a_id: runAId, run_b_id: runBId })}`
     ),
+
+  // ---- Baselines ----
+  listBaselines: () => request<BaselineListResponse>("/baselines"),
+  createBaseline: (payload: BaselineCreatePayload) =>
+    request<Baseline>("/baselines", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getBaseline: (id: string) => request<Baseline>(`/baselines/${id}`),
+  deleteBaseline: (id: string) =>
+    request<void>(`/baselines/${id}`, { method: "DELETE" }),
+  compareBaseline: (baselineId: string, runId: string) =>
+    request<BaselineCompareResponse>(`/baselines/${baselineId}/compare/${runId}`),
+
+  // ---- CI Gates ----
+  listCIGates: () => request<CIGateListResponse>("/ci-gates"),
+  createCIGate: (payload: CIGateCreatePayload) =>
+    request<CIGate>("/ci-gates", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCIGate: (id: string, payload: CIGateUpdatePayload) =>
+    request<CIGate>(`/ci-gates/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteCIGate: (id: string) => request<void>(`/ci-gates/${id}`, { method: "DELETE" }),
+  checkCIGate: (gateId: string, runId: string) =>
+    request<CIGateCheckResponse>(`/ci-gates/${gateId}/check`, {
+      method: "POST",
+      body: JSON.stringify({ run_id: runId }),
+    }),
 };
 
 export { API_BASE, API_V1 };

@@ -133,6 +133,25 @@ per-metric deltas and a "better run" verdict. At demo scale it loads an org's ru
 and aggregates in Python; secrets and raw PII are never surfaced. See
 [analytics.md](analytics.md).
 
+### Baselines, CI gates & CLI _(Phase 9 — implemented)_
+Regression gates build on the existing `baselines` / `ci_gates` tables. A
+**baseline** (`services/baselines.py`) pins a completed eval run's scores as a
+self-contained snapshot (`baselines.pinned_scores`). A **CI gate**
+(`services/ci_gates.py`) evaluates a completed run against a flat `thresholds`
+map (`*_min`/`*_max`, with absent metrics skipped) and, when `fail_on_regression`
++ a `baseline_id` are set, against per-metric regression checks. The result
+(`CIGateCheckResponse`) carries per-threshold detail, severity-ranked violations,
+regression results, and a summary — only aggregate metrics, never secrets/PII.
+Both expose routers under `/api/v1/baselines` and `/api/v1/ci-gates`; a shared
+`services/run_metrics.py` is the single source of truth for metric extraction +
+direction rules.
+
+The **CLI** (`cli/evalforge/`, Typer + httpx + rich) talks only to the API. Its
+`gate check` exits `0` (pass) / `1` (fail) / `2` (error), so CI can block a PR; a
+GitHub Actions template (`.github/workflows/llm-eval-gate.yml`) installs the CLI,
+runs the check, renders a PR scorecard (`evalforge report pr-comment`), and
+uploads artifacts. See [ci-gates.md](ci-gates.md) and [cli.md](cli.md).
+
 ### LLM provider adapters _(Phase 2 — implemented)_
 `services/llm_client.py` wraps [`litellm`](https://github.com/BerriAI/litellm) so a
 single interface speaks to OpenAI, Anthropic, Gemini, Ollama, and

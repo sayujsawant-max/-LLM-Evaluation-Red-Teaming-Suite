@@ -41,6 +41,8 @@ import pytest  # noqa: E402
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import (  # noqa: E402
+    Baseline,
+    CIGate,
     Dataset,
     DatasetRow,
     EvalResult,
@@ -65,6 +67,8 @@ _TEST_TABLES = [
     RedteamAttack.__table__,
     RedteamRun.__table__,
     RedteamResult.__table__,
+    Baseline.__table__,
+    CIGate.__table__,
 ]
 
 

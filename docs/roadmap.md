@@ -1,6 +1,6 @@
 # EvalForge AI — Roadmap
 
-EvalForge is delivered in **12 phases**. Phases 1–8 are complete.
+EvalForge is delivered in **12 phases**. Phases 1–9 are complete.
 
 | Phase | Title | Definition of Done |
 |---|---|---|
@@ -12,7 +12,7 @@ EvalForge is delivered in **12 phases**. Phases 1–8 are complete.
 | **6 ✅** | **RAG-specific metrics** | RAG faithfulness working; PII leakage flags a test dataset; failure explorer + trace viewer complete. |
 | **7 ✅** | **Red-teaming module** | 24 built-in benign attacks; risk heatmap renders; severity gating; no harmful payloads in repo. |
 | **8 ✅** | **Dashboard & leaderboard** | Leaderboard ranks by composite score; time-series charts populate; run comparison shows deltas. |
-| 9 | Regression & CI gates | `evalforge gate check` exits 1 on threshold breach; GitHub Actions posts a PR comment. |
+| **9 ✅** | **Regression & CI gates** | `evalforge gate check` exits 1 on threshold breach; baselines + regression checks; GitHub Actions template + PR scorecard. |
 | 10 | Synthetic data generation | Generate 50 valid JSONL rows for a domain in <60s. |
 | 11 | Reports & exports | Downloadable PDF report with scorecard, failure list, and risk summary. |
 | 12 | Polish & production-readiness | Live public URL; README GIFs; demo data seeded; zero broken UI pages. |
@@ -173,3 +173,22 @@ EvalForge is delivered in **12 phases**. Phases 1–8 are complete.
 
 **Docs**
 - New `docs/analytics.md`; README + architecture + roadmap updates.
+
+## Phase 9 — what shipped
+
+**Backend**
+- Baselines: `services/baselines.py` + `routers/baselines.py` — pin a completed eval run's scores (self-contained `pinned_scores` snapshot), list/get/delete, and compare a run to a baseline with per-metric deltas + regression flags.
+- CI gates: `services/ci_gates.py` + `routers/ci_gates.py` — CRUD plus `check` (threshold map `*_min`/`*_max` with absent metrics skipped, severity-ranked violations) and baseline regression checks (generic `regression_delta_max` + dedicated drop/increase keys). `CIGateCheckResponse` carries threshold results, violations, regressions, and a summary — aggregate metrics only.
+- Shared `services/run_metrics.py` (extraction + direction rules). Migration `0003` adds `ci_gates.name`/`description`. 18 new tests — 183 total green, offline.
+
+**CLI** (`cli/evalforge/`, Typer + httpx + rich)
+- `config set/show` (masked key), `run status/wait/export`, `baseline list/create/compare`, `gate list/check` (`--json`), `report pr-comment`. `gate check` exits 0/1/2. `pip install -e ./cli` → `evalforge`. 10 CLI tests (HTTP mocked).
+
+**GitHub Actions**
+- `.github/workflows/llm-eval-gate.yml` template: installs CLI, runs `gate check --json` (fails job on gate failure), renders a PR scorecard, uploads artifacts; `workflow_dispatch` inputs `run_id`/`gate_id`.
+
+**Frontend**
+- Real `/ci-gates` (Gates / Baselines / Gate Check tabs): create/edit/delete gates with a grouped threshold editor + baseline selector; pin/delete baselines + compare-to-baseline; run a gate check and see pass/fail, violations, regressions, and a copyable CLI command. 9 components in `components/ci-gates/`; API client + types.
+
+**Docs**
+- New `docs/ci-gates.md` + `docs/cli.md`; README + architecture + roadmap updates.

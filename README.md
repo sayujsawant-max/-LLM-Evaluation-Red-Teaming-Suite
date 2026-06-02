@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–8 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); and the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas). Auth and the CI/reports phases land later — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–8 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template). Auth and the synthetic-data/reports phases land later — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -272,9 +272,36 @@ Phase 8 adds a real analytics layer that aggregates insights across all eval and
 
 **Run Comparison** (`/compare`) — pick two eval runs (or two red-team runs) and see side-by-side summary cards plus a per-metric **delta table** that highlights the better run and labels each metric *higher is better* or *lower is better*. Red-team comparison also shows a category breakdown side-by-side.
 
+## Regression Gates, Baselines & CLI
+
+Phase 9 lets you **fail a build** when LLM quality, safety, cost, or latency regresses. Full detail in [docs/ci-gates.md](docs/ci-gates.md) and [docs/cli.md](docs/cli.md).
+
+- **Baselines** — pin a completed eval run's scores by name (`/ci-gates` → Baselines). A baseline is a self-contained snapshot, so it stays valid even if the original run is deleted.
+- **CI gates** — a named set of thresholds (`pass_rate_min`, `hallucination_rate_max`, `pii_leakage_count_max`, `avg_latency_ms_max`, `total_cost_usd_max`, …; `*_min` = at least, `*_max` = at most; absent metrics are skipped) plus optional **regression checks** vs a baseline. A gate check returns severity-ranked violations and a pass/fail status. Gate results carry aggregate metrics only — safe to post in PR comments.
+- **CLI** — `evalforge` (Typer) talks only to the API. `gate check` exits **0 pass · 1 fail · 2 error** so it plugs straight into CI.
+- **GitHub Actions** — `.github/workflows/llm-eval-gate.yml` installs the CLI, runs the gate (failing the job on a breach), renders a PR scorecard, and uploads artifacts.
+
+**Example workflow:**
+
+```bash
+# Install the CLI and point it at your backend
+cd cli && pip install -e . && cd ..
+evalforge config set --api-url http://localhost:8000
+
+# 1) Pin a baseline from a completed eval run
+evalforge baseline create --run-id <run_id> --name "v1 baseline"
+
+# 2) Create a gate (via the UI /ci-gates, or POST /api/v1/ci-gates), then check a run
+evalforge gate check --gate-id <gate_id> --run-id <run_id>          # human-readable
+evalforge gate check --gate-id <gate_id> --run-id <run_id> --json   # machine-readable (CI)
+#   exit 0 = passed · 1 = failed · 2 = error
+```
+
+In the UI, the **Gate Check** tab runs the same check and shows a violations table plus a one-click **copy CLI command**.
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–8 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–9 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
@@ -284,10 +311,12 @@ EvalForge is built in **12 phases**. Phases 1–8 are complete. See [docs/roadma
 6. ✅ RAG-specific metrics + PII leakage + Failure Explorer
 7. ✅ Red-teaming module (benign attacks, risk score, heatmap)
 8. ✅ Analytics dashboard, leaderboard & run comparison
-9. Regression & CI gates + CLI
+9. ✅ Regression & CI gates + CLI (baselines, gate checks, GitHub Actions)
 10. Synthetic data generation
 11. Reports & exports
 12. Polish & production-readiness
+
+> The repo ships a `cli/` package (`pip install -e ./cli`) and a GitHub Actions template at `.github/workflows/llm-eval-gate.yml`.
 
 ---
 

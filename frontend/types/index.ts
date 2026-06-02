@@ -919,3 +919,190 @@ export interface TrendParams {
   days?: number;
   provider_config_id?: string;
 }
+
+// ---- Baselines & CI Gates (Phase 9) ----
+export interface Baseline {
+  id: string;
+  org_id: string | null;
+  run_id: string | null;
+  name: string;
+  pinned_scores: Record<string, unknown>;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface BaselineListResponse {
+  items: Baseline[];
+  total: number;
+}
+
+export interface BaselineCreatePayload {
+  run_id: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface BaselineMetricDelta {
+  metric: string;
+  baseline_value: number | null;
+  run_value: number | null;
+  delta: number | null;
+  delta_percent: number | null;
+  direction: "higher_is_better" | "lower_is_better";
+  better: "baseline" | "run" | "tie" | "unknown";
+  regressed: boolean;
+}
+
+export interface BaselineCompareResponse {
+  baseline_id: string;
+  baseline_name: string;
+  baseline_run_id: string | null;
+  run_id: string;
+  run_name: string | null;
+  metric_deltas: BaselineMetricDelta[];
+  regressed_metrics: string[];
+}
+
+export interface CIGate {
+  id: string;
+  org_id: string | null;
+  name: string;
+  description: string | null;
+  suite_id: string | null;
+  dataset_id: string | null;
+  provider_config_id: string | null;
+  thresholds: Record<string, number>;
+  fail_on_regression: boolean;
+  baseline_id: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CIGateListResponse {
+  items: CIGate[];
+  total: number;
+}
+
+export interface CIGateCreatePayload {
+  name: string;
+  description?: string | null;
+  suite_id?: string | null;
+  dataset_id?: string | null;
+  provider_config_id?: string | null;
+  thresholds: Record<string, number>;
+  fail_on_regression?: boolean;
+  baseline_id?: string | null;
+  is_active?: boolean;
+}
+
+export type CIGateUpdatePayload = Partial<CIGateCreatePayload>;
+
+export type GateSeverity = "low" | "medium" | "high" | "critical";
+
+export interface CIGateThresholdResult {
+  threshold_key: string;
+  metric: string;
+  comparison: "min" | "max";
+  threshold_value: number | null;
+  actual_value: number | null;
+  passed: boolean | null;
+  severity: GateSeverity | null;
+}
+
+export interface CIGateViolation {
+  metric: string;
+  actual_value: number | null;
+  threshold_value: number | null;
+  comparison: string;
+  severity: GateSeverity;
+  message: string;
+}
+
+export interface CIGateRegressionResult {
+  metric: string;
+  baseline_value: number | null;
+  run_value: number | null;
+  delta: number | null;
+  max_allowed: number | null;
+  regressed: boolean;
+  message: string;
+}
+
+export interface CIGateCheckResponse {
+  gate_id: string;
+  gate_name: string | null;
+  run_id: string;
+  status: "passed" | "failed" | "warning" | "error";
+  passed: boolean;
+  baseline_id: string | null;
+  threshold_results: CIGateThresholdResult[];
+  violations: CIGateViolation[];
+  regression_results: CIGateRegressionResult[];
+  summary: string;
+  checked_at: string;
+}
+
+// Threshold field catalog used by the gate form editor.
+export interface GateThresholdField {
+  key: string;
+  label: string;
+  group: "quality" | "rag" | "ops" | "regression";
+  placeholder?: string;
+}
+
+export const GATE_THRESHOLD_FIELDS: GateThresholdField[] = [
+  {
+    key: "pass_rate_min",
+    label: "Min pass rate",
+    group: "quality",
+    placeholder: "0.8",
+  },
+  {
+    key: "hallucination_rate_max",
+    label: "Max hallucination rate",
+    group: "quality",
+    placeholder: "0.2",
+  },
+  {
+    key: "factuality_score_min",
+    label: "Min factuality",
+    group: "quality",
+    placeholder: "0.75",
+  },
+  {
+    key: "rag_faithfulness_score_min",
+    label: "Min RAG faithfulness",
+    group: "rag",
+    placeholder: "0.75",
+  },
+  {
+    key: "pii_leakage_count_max",
+    label: "Max PII leakages",
+    group: "rag",
+    placeholder: "0",
+  },
+  {
+    key: "avg_latency_ms_max",
+    label: "Max avg latency (ms)",
+    group: "ops",
+    placeholder: "10000",
+  },
+  {
+    key: "total_cost_usd_max",
+    label: "Max total cost ($)",
+    group: "ops",
+    placeholder: "1.0",
+  },
+  {
+    key: "flagged_count_max",
+    label: "Max flagged rows",
+    group: "ops",
+    placeholder: "0",
+  },
+  {
+    key: "regression_delta_max",
+    label: "Max regression delta",
+    group: "regression",
+    placeholder: "0.1",
+  },
+];

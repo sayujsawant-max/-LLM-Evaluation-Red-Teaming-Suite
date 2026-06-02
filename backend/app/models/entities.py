@@ -351,6 +351,9 @@ class CIGate(UUIDMixin, TimestampMixin, Base):
     provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
         _uuid_col(), ForeignKey("provider_configs.id")
     )
+    # Human-friendly identity for the gate (added Phase 9).
+    name: Mapped[str] = mapped_column(Text, nullable=False, server_default="CI Gate")
+    description: Mapped[str | None] = mapped_column(Text)
     thresholds: Mapped[dict] = mapped_column(JSONType, nullable=False)
     fail_on_regression: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true"

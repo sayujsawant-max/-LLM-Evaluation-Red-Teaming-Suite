@@ -1,0 +1,92 @@
+# EvalForge — LLM evaluation gate (example / template workflow)
+#
+# This workflow checks a completed EvalForge eval run against a CI gate and
+# fails the job (and therefore the PR check) when quality/safety/cost/latency
+# thresholds are breached or a regression vs a baseline is detected.
+#
+# How to use it:
+#  1. Run an eval (via the EvalForge UI or API) and note the `run_id`.
+#     Optionally `evalforge run wait <run_id>` from your own job first.
+#  2. Create a CI gate in EvalForge and note the `gate_id`.
+#  3. Add repo secrets:
+#       EVALFORGE_API_URL  — e.g. https://evalforge.your-host.com
+#       EVALFORGE_API_KEY  — optional (auth lands in a later phase)
+#  4. Trigger this workflow (manually or from another job) with the two inputs.
+#
+# To block a pull request, call this as a required check (e.g. via
+# `workflow_call` from your PR workflow, or trigger it and wait on the result).
+name: LLM Eval Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "EvalForge eval run id to check"
+        required: true
+        type: string
+      gate_id:
+        description: "EvalForge CI gate id"
+        required: true
+        type: string
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install EvalForge CLI
+        run: pip install -e ./cli
+
+      - name: Configure CLI
+        run: |
+          evalforge config set --api-url "${{ secrets.EVALFORGE_API_URL }}"
+          # API key is optional today (auth arrives in a later phase).
+          if [ -n "${{ secrets.EVALFORGE_API_KEY }}" ]; then
+            evalforge config set --api-key "${{ secrets.EVALFORGE_API_KEY }}"
+          fi
+
+      # `gate check` exits 1 when the gate fails, which fails this step (and the
+      # job). `--json` writes a machine-readable result we also turn into a PR
+      # comment. `tee` keeps the file even though the step may fail.
+      - name: Run gate check
+        id: gate
+        run: |
+          set -o pipefail
+          evalforge gate check \
+            --gate-id "${{ inputs.gate_id }}" \
+            --run-id "${{ inputs.run_id }}" \
+            --json | tee gate-result.json
+
+      # Build a Markdown scorecard regardless of pass/fail.
+      - name: Generate PR comment
+        if: always()
+        run: |
+          evalforge report pr-comment \
+            --gate-result gate-result.json \
+            --output pr-comment.md || true
+          echo "----- PR comment preview -----"
+          cat pr-comment.md || true
+
+      - name: Upload gate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evalforge-gate-result
+          path: |
+            gate-result.json
+            pr-comment.md
+
+      # Optional: post the scorecard as a PR comment. Requires the workflow to
+      # run in a pull_request context with `pull-requests: write` permission.
+      # - name: Comment on PR
+      #   if: always() && github.event_name == 'pull_request'
+      #   uses: marocchino/sticky-pull-request-comment@v2
+      #   with:
+      #     path: pr-comment.md
