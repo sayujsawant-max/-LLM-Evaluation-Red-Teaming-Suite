@@ -7,3 +7,6 @@ __pycache__
 .git
 .env
 tests
+storage
+*.sqlite
+*.db

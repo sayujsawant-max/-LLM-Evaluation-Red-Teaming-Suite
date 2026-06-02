@@ -63,6 +63,23 @@ class Settings(BaseSettings):
     SYNTHETIC_DEFAULT_ROWS: int = 50
     SYNTHETIC_GENERATION_TIMEOUT_SECONDS: int = 60
 
+    # --- Auth (Phase 12). Local-dev fallback by default; JWT foundation. ---
+    AUTH_MODE: str = "local"  # local | jwt
+    REQUIRE_AUTH: bool = False  # in jwt mode, reject requests without a token
+    SUPABASE_JWT_SECRET: str = ""  # HS256 secret; if empty, jwt is decoded unverified
+    SUPABASE_PROJECT_URL: str = ""
+    DEFAULT_ORG_SLUG: str = "local-dev"
+    DEFAULT_ORG_NAME: str = "Local Dev"
+    DEFAULT_USER_EMAIL: str = "local@evalforge.dev"
+
+    # --- Rate limiting (Phase 12). In-memory by default; Redis-backed if available. ---
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_DEFAULT_PER_MINUTE: int = 120
+    RATE_LIMIT_EXPENSIVE_PER_HOUR: int = 20
+
+    # --- Frontend base URL (for demo-readiness checks + share links). ---
+    FRONTEND_URL: str = "http://localhost:3000"
+
     # --- CORS ---
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

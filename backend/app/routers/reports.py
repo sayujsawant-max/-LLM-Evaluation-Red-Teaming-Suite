@@ -25,6 +25,7 @@ from app.schemas.reports import (
     ReportShareResponse,
     SharedReportResponse,
 )
+from app.services.cleanup import cleanup_expired_reports
 from app.services.report_gen import ReportService, share_url_for
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -49,6 +50,18 @@ async def list_reports(
 ) -> ReportArtifactListResponse:
     items = await ReportService(db).list_reports(org.id, report_type)
     return ReportArtifactListResponse(items=items, total=len(items))
+
+
+@router.post(
+    "/cleanup-expired",
+    summary="Delete expired report artifacts (rows + files) for this org",
+)
+async def cleanup_expired(
+    db: AsyncSession = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> dict[str, object]:
+    deleted = await cleanup_expired_reports(db, org.id)
+    return {"deleted": deleted, "message": f"Deleted {deleted} expired report(s)."}
 
 
 @router.post(

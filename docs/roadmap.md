@@ -227,3 +227,23 @@ EvalForge is delivered in **12 phases**. Phases 1–9 are complete.
 
 **Docs**
 - New `docs/reports.md`; README + architecture + roadmap updates.
+
+## Phase 12 — what shipped
+
+**Backend**
+- Auth foundation `app/auth.py`: `AUTH_MODE=local|jwt`, stdlib HS256 JWT encode/decode + signature verification (`SUPABASE_JWT_SECRET`), `Principal` from claims (`org_slug`/`email`), `resolve_principal`. `app/deps.py` rewritten auth-aware: `get_current_org`/`get_current_user`/`get_current_org_id`/`get_current_user_id`, get-or-create org+user; `get_default_org` kept as an alias so every existing router is unchanged and local mode stays frictionless.
+- `app/middleware.py`: security headers (nosniff, X-Frame-Options DENY, Referrer-Policy, Cache-Control no-store, CSP on `/api/v1`) + in-memory fixed-window rate limiting (per-minute default + per-hour for expensive POSTs: eval-runs/redteam-runs/synthetic/reports/provider-test) returning 429 + Retry-After; both wired in `main.py`.
+- `app/services/cleanup.py` `cleanup_expired_reports` + `POST /reports/cleanup-expired` (org-scoped) + `evalforge report cleanup-expired`.
+- `app/routers/system.py`: `GET /system/status` (version/auth/db/redis/storage/reportlab/celery + module map) and `/system/demo-readiness` (checklist + warnings + counts).
+- `app/scripts/seed_demo.py`: idempotent, **offline** demo seeding (providers w/ no keys, fixtures→datasets, suites, fabricated eval runs+results, built-in attacks + a completed red-team run, baseline, CI gate, one shareable report); `--reset`. Config: `AUTH_MODE/REQUIRE_AUTH/SUPABASE_*/DEFAULT_*/RATE_LIMIT_*/FRONTEND_URL`. conftest adds `users` table + disables rate limiting (one test re-enables). 13 new tests — **266 backend green**, ruff+black clean, offline.
+
+**CLI**
+- `evalforge doctor` (calls `/system/status`), `evalforge demo seed|readiness`, `evalforge report cleanup-expired`. 3 new tests — **16 CLI green**.
+
+**Frontend**
+- `/settings` rebuilt as a live system-status + demo-readiness + modules + docs page; sidebar footer version/mode marker; api client + types. lint + tsc + build + prettier green.
+
+**Docker / docs / GitHub**
+- `docker-compose.prod.example.yml` (baked images, one-shot migrate, persistent `report_storage` volume); backend `.dockerignore` excludes `storage`; both compose files validate. New `docs/deployment.md`, `docs/environment.md`, `docs/security.md`, `docs/demo-script.md`, `docs/screenshots-checklist.md`. New `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/*`, `.github/pull_request_template.md`. README polished to portfolio-ready. **All 12 phases complete.**
+
+**Known issues:** two transitive npm advisories in the Next.js toolchain remain (fix requires a breaking Next major upgrade — deferred); rate limiter is per-process in-memory; report expiry cleanup is manual; jwt mode is a verified foundation (no live IdP wired).

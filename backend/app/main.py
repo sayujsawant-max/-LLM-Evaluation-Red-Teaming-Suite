@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.errors import register_exception_handlers
 from app.logging_config import configure_logging, get_logger
+from app.middleware import apply_security_headers, check_rate_limit
 from app.routers import (
     analytics,
     baselines,
@@ -22,6 +23,7 @@ from app.routers import (
     redteam,
     reports,
     synthetic,
+    system,
 )
 
 configure_logging()
@@ -65,6 +67,22 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # Rate limiting runs inside the security-headers wrapper so even a 429
+    # response carries the hardening headers. (Middleware added later wraps
+    # those added earlier.)
+    @app.middleware("http")
+    async def _rate_limit(request, call_next):  # noqa: ANN001
+        limited = check_rate_limit(request)
+        if limited is not None:
+            return limited
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def _security_headers(request, call_next):  # noqa: ANN001
+        response = await call_next(request)
+        apply_security_headers(response, request.url.path)
+        return response
+
     # Structured error envelope handlers.
     register_exception_handlers(app)
 
@@ -81,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(ci_gates.router, prefix=prefix)
     app.include_router(reports.router, prefix=prefix)
     app.include_router(synthetic.router, prefix=prefix)
+    app.include_router(system.router, prefix=prefix)
 
     @app.get("/", tags=["root"], summary="Root")
     async def root() -> dict[str, str]:

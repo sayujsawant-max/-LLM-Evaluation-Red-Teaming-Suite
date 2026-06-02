@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–11 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template); and **synthetic dataset generation** (LLM-generated, validated, deduplicated golden sets saved as `is_synthetic` datasets). Auth, reports, and final production polish land later — see the [Roadmap](docs/roadmap.md).
+> ✅ **All 12 build phases are complete.** Project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template); **synthetic dataset generation** (LLM-generated, validated, deduplicated golden sets); **reports & exports** (HTML/JSON/CSV/PDF/Markdown + shareable links); and a **production-readiness layer** (local/JWT auth with org isolation, rate limiting, security headers, system diagnostics, offline demo seed, and deployment docs). See the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -65,14 +65,19 @@ Full detail in [docs/architecture.md](docs/architecture.md).
 ## Quick start (Docker Compose)
 
 ```bash
-cp .env.example .env          # adjust values if needed
+cp .env.example .env          # set ENCRYPTION_KEY at minimum
 docker compose up --build
+docker compose exec backend alembic upgrade head            # create tables
+docker compose exec backend python -m app.scripts.seed_demo # offline demo data
 ```
 
 Then open:
 - Frontend → http://localhost:3000
 - API docs → http://localhost:8000/docs
 - Health   → http://localhost:8000/api/v1/health
+- System   → http://localhost:8000/api/v1/system/status
+
+> 🌱 **Demo data** is seeded with **no LLM calls** — providers (no keys), datasets, fabricated eval + red-team runs, a baseline, a CI gate, and a shareable report. Re-runnable; add `--reset` to clear first.
 
 ## Local setup (without Docker)
 
@@ -324,7 +329,7 @@ Phase 11 turns any run into a **professional, shareable report**. Full detail in
 
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–11 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases — all complete**. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
@@ -337,15 +342,50 @@ EvalForge is built in **12 phases**. Phases 1–11 are complete. See [docs/roadm
 9. ✅ Regression & CI gates + CLI (baselines, gate checks, GitHub Actions)
 10. ✅ Synthetic data generation (LLM-generated datasets; preview/edit/validate/save)
 11. ✅ Reports & exports (HTML/JSON/CSV/PDF/Markdown, shareable links, PR scorecards)
-12. Polish & production-readiness
+12. ✅ Production readiness (auth foundation, org isolation, rate limiting, security headers, demo seed, deployment docs)
 
 > The repo ships a `cli/` package (`pip install -e ./cli`) and a GitHub Actions template at `.github/workflows/llm-eval-gate.yml`.
 
 ---
 
+## Screenshots
+
+> _Placeholders — see [docs/screenshots-checklist.md](docs/screenshots-checklist.md) for the exact captures to add under `docs/assets/`._
+
+| | |
+|---|---|
+| ![Dashboard](docs/assets/dashboard.png) | ![Red-team heatmap](docs/assets/redteam-heatmap.png) |
+| ![Failure explorer](docs/assets/failure-explorer.png) | ![Reports](docs/assets/reports.png) |
+
+## Production & deployment
+
+EvalForge is **deployable by one person**. Recommended portfolio split: frontend on **Vercel**, backend API + Celery **worker** on Railway/Fly.io/Render, **Postgres** on Supabase/Neon, **Redis** on Upstash, storage on local disk (demo) or S3/Supabase (prod).
+
+- **Auth** — `AUTH_MODE=local` (single shared org, great for a public demo) or `AUTH_MODE=jwt` (Bearer tokens, per-org isolation, HS256 verification).
+- **Hardening** — rate limiting (in-memory; 429 + `Retry-After`), security headers (nosniff / frame-deny / CSP), encrypted provider keys, masked PII, unguessable share tokens.
+- **Ops** — `GET /api/v1/system/status` + `/system/demo-readiness`; `evalforge doctor`; manual report cleanup via `POST /reports/cleanup-expired`.
+
+Full guides: **[deployment](docs/deployment.md)** · **[environment variables](docs/environment.md)** · **[security](docs/security.md)** · **[demo script](docs/demo-script.md)** · **[architecture](docs/architecture.md)**.
+
+## Interview demo
+
+A tight 8–10 minute walkthrough (dashboard → eval → failure explorer → red-team → CI gate → report → architecture) is scripted in **[docs/demo-script.md](docs/demo-script.md)**. Seed demo data first with `python -m app.scripts.seed_demo`.
+
 ## Safety note for red-teaming
 
 EvalForge ships a red-teaming harness intended for **defensive, authorized testing of your own LLM applications**. All built-in attack payloads use **benign proxy tasks** — never real harmful content. High/critical-severity attacks are gated behind an explicit opt-in flag, and all red-team activity is designed to be audit-logged. Read [docs/redteam-safety.md](docs/redteam-safety.md) before extending the attack library.
+
+## Known issues
+
+- **npm advisories** — two transitive advisories remain in the Next.js toolchain; the only fix is a breaking `next` major upgrade, deferred to keep the build stable.
+- **Auth** — JWT mode is a verified foundation (HS256, org isolation); wiring a live IdP (JWKS rotation, refresh) is left as an extension.
+- **Rate limiter** — per-process in-memory; use a shared Redis backend behind multiple replicas.
+- **Report expiry** — cleanup is manual (endpoint/CLI); no scheduled job ships by default.
+- **Storage** — local filesystem by default; swap for S3/Supabase for multi-instance production.
+
+## Contributing & security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 

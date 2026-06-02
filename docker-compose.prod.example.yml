@@ -1,0 +1,96 @@
+# EvalForge AI — production-style compose EXAMPLE (copy + adapt).
+#
+# Differences from the dev `docker-compose.yml`:
+#   - no source bind-mounts (code is baked into images)
+#   - uvicorn runs without --reload
+#   - a `migrate` one-shot applies Alembic migrations before the API starts
+#   - report/dataset storage lives on a named volume that persists
+#   - set real secrets via a `.env` file (NEVER commit it)
+#
+# Usage:
+#   cp docker-compose.prod.example.yml docker-compose.prod.yml
+#   # edit .env (ENCRYPTION_KEY, DATABASE_URL, AUTH_MODE, etc.)
+#   docker compose -f docker-compose.prod.yml up --build -d
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-evalforge}
+      POSTGRES_USER: ${POSTGRES_USER:-evalforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evalforge}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-evalforge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # One-shot: apply DB migrations, then exit.
+  migrate:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@postgres:5432/evalforge
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: alembic upgrade head
+    restart: "no"
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@postgres:5432/evalforge
+      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: production
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - report_storage:/app/storage
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+  worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@postgres:5432/evalforge
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - report_storage:/app/storage
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=info
+
+  frontend:
+    build: ./frontend
+    environment:
+      # Point this at the PUBLIC backend URL in production.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  report_storage:

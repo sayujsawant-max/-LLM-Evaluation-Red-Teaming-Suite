@@ -73,6 +73,8 @@ import type {
   ReportPreviewResponse,
   ReportShareResponse,
   SharedReportResponse,
+  SystemStatus,
+  DemoReadiness,
 } from "@/types";
 
 const API_BASE =
@@ -411,6 +413,10 @@ export const api = {
 
   getReportArtifact: (id: string): Promise<ReportArtifact> =>
     request<ReportGenerateResponse>(`/reports/${id}`).then((r) => r.artifact),
+
+  // ---- System diagnostics ----
+  getSystemStatus: () => request<SystemStatus>("/system/status"),
+  getDemoReadiness: () => request<DemoReadiness>("/system/demo-readiness"),
 };
 
 export { API_BASE, API_V1 };

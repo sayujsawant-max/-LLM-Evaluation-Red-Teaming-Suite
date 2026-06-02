@@ -35,6 +35,9 @@ from app.config import settings  # noqa: E402
 
 # Ensure the settings singleton reflects the test key (settings is cached).
 settings.ENCRYPTION_KEY = TEST_ENCRYPTION_KEY
+# Rate limiting off by default so the suite isn't throttled; the rate-limit test
+# re-enables it locally with a low limit.
+settings.RATE_LIMIT_ENABLED = False
 
 import pytest  # noqa: E402
 
@@ -55,11 +58,13 @@ from app.models import (  # noqa: E402
     RedteamRun,
     ReportArtifact,
     SyntheticGeneration,
+    User,
 )
 
 # Tables created in the SQLite test DB (all use portable column types).
 _TEST_TABLES = [
     Organization.__table__,
+    User.__table__,
     ProviderConfig.__table__,
     Dataset.__table__,
     DatasetRow.__table__,

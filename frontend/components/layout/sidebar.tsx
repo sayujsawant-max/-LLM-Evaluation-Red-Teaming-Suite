@@ -69,7 +69,10 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
-        v0.1.0 · Phase 8
+        EvalForge AI · v0.1.0
+        <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
+          demo
+        </span>
       </div>
     </aside>
   );

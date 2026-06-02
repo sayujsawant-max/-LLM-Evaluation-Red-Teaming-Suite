@@ -1316,3 +1316,26 @@ export interface ReportListResponse {
 export interface ReportListFilters {
   report_type?: string;
 }
+
+// ---- System diagnostics (Phase 12) ----
+export interface SystemStatus {
+  service: string;
+  version: string;
+  environment: string;
+  auth_mode: string;
+  require_auth: boolean;
+  database: string;
+  redis: string;
+  storage: string;
+  reportlab_available: boolean;
+  celery_configured: boolean;
+  rate_limit_enabled: boolean;
+  modules: Record<string, boolean>;
+}
+
+export interface DemoReadiness {
+  ready: boolean;
+  checks: Record<string, boolean>;
+  counts: Record<string, number>;
+  warnings: string[];
+}

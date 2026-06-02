@@ -235,3 +235,18 @@ escaped. Endpoints live under `/api/v1/reports` (plus token-gated
 See [`../.env.example`](../.env.example). Key variables: `DATABASE_URL`,
 `REDIS_URL`, `BACKEND_CORS_ORIGINS`, `NEXT_PUBLIC_API_URL`, `ENCRYPTION_KEY`,
 `JUDGE_MODEL`, `JUDGE_API_KEY`.
+
+### Auth, rate limiting & operations (Phase 12)
+Requests resolve a **principal** in `app/deps.py`. In `AUTH_MODE=local` (default)
+that's a single default org/user; in `AUTH_MODE=jwt` the `Authorization: Bearer`
+token is decoded/verified (`app/auth.py`, stdlib HS256) and its claims map to an
+org/user (created on first use). Every domain query is scoped by `org_id`, so
+tenants are isolated.
+
+Two middlewares wrap the app (`app/middleware.py`): a **security-headers** layer
+(nosniff, frame-deny, referrer, no-store, CSP on `/api/v1`) and an in-memory
+**rate limiter** (per-minute default + stricter per-hour budget on expensive
+write endpoints → `429` + `Retry-After`). `app/routers/system.py` exposes
+`/system/status` and `/system/demo-readiness` for diagnostics; expired reports
+are cleaned via `app/services/cleanup.py` (`POST /reports/cleanup-expired` or the
+CLI). `app/scripts/seed_demo.py` seeds a full, **offline** demo dataset.

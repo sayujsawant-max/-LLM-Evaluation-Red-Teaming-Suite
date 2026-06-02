@@ -203,6 +203,43 @@ def test_report_generate_unknown_type_exits_2(monkeypatch):
     assert result.exit_code == 2
 
 
+def test_report_cleanup_expired(monkeypatch):
+    _mock_request(
+        monkeypatch, status=200, json_body={"deleted": 2, "message": "Deleted 2."}
+    )
+    result = runner.invoke(app, ["report", "cleanup-expired"])
+    assert result.exit_code == 0
+
+
+# --------------------------------------------------------------------------- #
+# doctor
+# --------------------------------------------------------------------------- #
+def test_doctor_success(monkeypatch):
+    _mock_request(
+        monkeypatch,
+        status=200,
+        json_body={
+            "version": "0.1.0",
+            "environment": "development",
+            "auth_mode": "local",
+            "database": "ok",
+            "redis": "not_configured",
+            "storage": "ok",
+            "reportlab_available": True,
+            "celery_configured": True,
+        },
+    )
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0
+    assert "0.1.0" in result.output
+
+
+def test_doctor_api_error_exits_2(monkeypatch):
+    _mock_request(monkeypatch, raise_error=True)
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 2
+
+
 def test_report_download_writes_file(monkeypatch, tmp_path):
     _mock_request(monkeypatch, status=200, json_body={"ok": True})
     out = tmp_path / "report.html"

@@ -192,3 +192,16 @@ def download(
     target.write_bytes(resp.content)
     output.success(f"Wrote {target}")
     raise typer.Exit(0)
+
+
+@app.command("cleanup-expired")
+def cleanup_expired() -> None:
+    """Delete expired report artifacts (rows + files) on the backend."""
+    client = EvalForgeClient()
+    try:
+        data = client.post_json("/reports/cleanup-expired")
+    except CLIError as exc:
+        output.error(exc.message)
+        raise typer.Exit(exc.exit_code)
+    output.success(data.get("message", f"Deleted {data.get('deleted', 0)} report(s)."))
+    raise typer.Exit(0)
