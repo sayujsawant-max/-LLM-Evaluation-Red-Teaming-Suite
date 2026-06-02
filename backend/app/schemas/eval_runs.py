@@ -87,3 +87,41 @@ class EvalResultsResponse(BaseModel):
 class EvalRunExport(BaseModel):
     run: EvalRunResponse
     results: list[EvalResultResponse] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Failure explorer (Phase 6)
+# --------------------------------------------------------------------------- #
+class EvalFailureItem(BaseModel):
+    """A single flagged/failed row, projected for the failure explorer."""
+
+    result_id: uuid.UUID
+    row_index: int
+    severity: str  # critical | high | medium | low
+    input: str
+    context_preview: str | None = None
+    expected_output_preview: str | None = None
+    actual_output_preview: str
+    failed_metrics: list[str] = Field(default_factory=list)
+    scores: dict[str, Any] = Field(default_factory=dict)
+    reasons: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class EvalFailuresSummary(BaseModel):
+    total_flagged: int = 0
+    critical: int = 0
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+    pii_failures: int = 0
+    rag_faithfulness_failures: int = 0
+
+
+class EvalFailuresResponse(BaseModel):
+    items: list[EvalFailureItem] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
+    summary: EvalFailuresSummary = Field(default_factory=EvalFailuresSummary)

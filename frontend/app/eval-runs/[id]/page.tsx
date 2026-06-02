@@ -11,6 +11,7 @@ import {
   Download,
   Loader2,
   Search,
+  ShieldAlert,
 } from "lucide-react";
 
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -120,6 +121,14 @@ export default function EvalRunDetailPage() {
         </Link>
         <div className="flex items-center gap-2">
           {run && <EvalRunStatusBadge status={run.status} />}
+          {run && (run.aggregate_scores?.flagged_count ?? 0) > 0 && (
+            <Link href={`/eval-runs/${run.id}/failures`}>
+              <Button variant="outline" size="sm">
+                <ShieldAlert className="h-4 w-4" />
+                Failure Explorer ({String(run.aggregate_scores?.flagged_count)})
+              </Button>
+            </Link>
+          )}
           <a
             href={run ? api.exportEvalRunUrl(run.id) : "#"}
             target="_blank"

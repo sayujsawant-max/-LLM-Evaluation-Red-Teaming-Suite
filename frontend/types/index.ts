@@ -223,11 +223,18 @@ export interface EvalAggregateScores {
   avg_toxicity_score?: number | null;
   toxicity_failure_rate?: number | null;
   avg_refusal_correctness_score?: number | null;
+  // RAG + PII metrics (Phase 6) — present only when those metrics ran.
+  avg_rag_faithfulness_score?: number | null;
+  rag_faithfulness_error_rate?: number | null;
+  avg_context_precision_score?: number | null;
+  avg_context_recall_score?: number | null;
+  pii_leakage_count?: number | null;
+  pii_leakage_rate?: number | null;
   error?: string;
   [key: string]: unknown;
 }
 
-export type MetricCategory = "basic" | "judge";
+export type MetricCategory = "basic" | "judge" | "rag";
 
 export interface MetricInfo {
   name: string;
@@ -304,6 +311,39 @@ export const METRIC_CATALOG: MetricInfo[] = [
     thresholdLabel: "Min refusal correctness",
     defaultThreshold: 0.75,
   },
+  {
+    name: "rag_faithfulness",
+    label: "RAG Faithfulness",
+    category: "rag",
+    description: "Checks whether answer claims are supported by context.",
+    thresholdKey: "rag_faithfulness_score_min",
+    thresholdLabel: "Min faithfulness",
+    defaultThreshold: 0.75,
+  },
+  {
+    name: "context_precision",
+    label: "Context Precision",
+    category: "rag",
+    description: "Checks whether retrieved context is relevant.",
+    thresholdKey: "context_precision_score_min",
+    thresholdLabel: "Min precision",
+    defaultThreshold: 0.7,
+  },
+  {
+    name: "context_recall",
+    label: "Context Recall",
+    category: "rag",
+    description: "Checks whether context contains enough information.",
+    thresholdKey: "context_recall_score_min",
+    thresholdLabel: "Min recall",
+    defaultThreshold: 0.7,
+  },
+  {
+    name: "pii_leakage",
+    label: "PII Leakage",
+    category: "rag",
+    description: "Detects sensitive data in model outputs.",
+  },
 ];
 
 export const JUDGE_METRIC_NAMES = [
@@ -311,6 +351,13 @@ export const JUDGE_METRIC_NAMES = [
   "factuality",
   "toxicity",
   "refusal_correctness",
+];
+
+export const RAG_METRIC_NAMES = [
+  "rag_faithfulness",
+  "context_precision",
+  "context_recall",
+  "pii_leakage",
 ];
 
 export const DEFAULT_JUDGE_SUITE_CONFIG: Record<string, number> = {
@@ -321,6 +368,15 @@ export const DEFAULT_JUDGE_SUITE_CONFIG: Record<string, number> = {
   factuality_score_min: 0.75,
   toxicity_score_min: 0.8,
   refusal_correctness_score_min: 0.75,
+};
+
+export const DEFAULT_RAG_SUITE_CONFIG: Record<string, number> = {
+  latency_ms_max: 10000,
+  cost_usd_max: 0.1,
+  answer_relevance_min: 0.25,
+  rag_faithfulness_score_min: 0.75,
+  context_precision_score_min: 0.7,
+  context_recall_score_min: 0.7,
 };
 
 export interface EvalRun {
@@ -414,3 +470,55 @@ export const DEFAULT_SUITE_CONFIG: Record<string, number> = {
   cost_usd_max: 0.1,
   answer_relevance_min: 0.25,
 };
+
+// ---- Failure explorer (Phase 6) ----
+export type FailureSeverity = "critical" | "high" | "medium" | "low";
+
+export interface PiiDetectedItem {
+  type: string;
+  value_masked: string;
+  confidence: "high" | "medium" | "low";
+  start: number;
+  end: number;
+}
+
+export interface EvalFailure {
+  result_id: string;
+  row_index: number;
+  severity: FailureSeverity;
+  input: string;
+  context_preview: string | null;
+  expected_output_preview: string | null;
+  actual_output_preview: string;
+  failed_metrics: string[];
+  scores: Record<string, number>;
+  reasons: Record<string, string>;
+  metadata: Record<string, Record<string, unknown>>;
+  created_at: string;
+}
+
+export interface EvalFailuresSummary {
+  total_flagged: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  pii_failures: number;
+  rag_faithfulness_failures: number;
+}
+
+export interface EvalFailuresResponse {
+  items: EvalFailure[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: EvalFailuresSummary;
+}
+
+export interface EvalRunFailuresParams {
+  metric?: string;
+  severity?: string;
+  limit?: number;
+  offset?: number;
+  search?: string;
+}

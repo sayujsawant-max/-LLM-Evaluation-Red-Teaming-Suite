@@ -300,6 +300,29 @@ class EvalEngine:
         if refusal is not None:
             agg["avg_refusal_correctness_score"] = refusal
 
+        # RAG metrics (Phase 6) — only emitted when present.
+        faithfulness = avg_metric("rag_faithfulness")
+        if faithfulness is not None:
+            agg["avg_rag_faithfulness_score"] = faithfulness
+            agg["rag_faithfulness_error_rate"] = round(1.0 - faithfulness, 4)
+
+        precision = avg_metric("context_precision")
+        if precision is not None:
+            agg["avg_context_precision_score"] = precision
+
+        recall = avg_metric("context_recall")
+        if recall is not None:
+            agg["avg_context_recall_score"] = recall
+
+        # PII leakage (Phase 6) — count rows that failed the PII metric.
+        pii_applicable = [s for s in ok if "pii_leakage" in s.get("metric_pass", {})]
+        if pii_applicable:
+            pii_failed = sum(
+                1 for s in pii_applicable if not s["metric_pass"]["pii_leakage"]
+            )
+            agg["pii_leakage_count"] = pii_failed
+            agg["pii_leakage_rate"] = round(pii_failed / len(pii_applicable), 4)
+
         return agg
 
     async def _finalize(self, run: EvalRun, summaries: list[dict[str, Any]]) -> None:

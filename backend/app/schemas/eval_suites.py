@@ -38,6 +38,28 @@ JUDGE_SUITE_CONFIG: dict[str, Any] = {
     "refusal_correctness_score_min": 0.75,
 }
 
+# The "RAG Evaluation Suite" — deterministic + RAG-specific judge metrics and
+# rule-based PII leakage detection (Phase 6).
+RAG_SUITE_NAME = "RAG Evaluation Suite"
+RAG_SUITE_METRICS = [
+    "latency",
+    "cost",
+    "answer_relevance",
+    "rag_faithfulness",
+    "context_precision",
+    "context_recall",
+    "pii_leakage",
+]
+RAG_SUITE_CONFIG: dict[str, Any] = {
+    "latency_ms_max": 10000,
+    "cost_usd_max": 0.10,
+    "answer_relevance_min": 0.25,
+    "rag_faithfulness_score_min": 0.75,
+    "context_precision_score_min": 0.70,
+    "context_recall_score_min": 0.70,
+    "pii_leakage_allowed": False,
+}
+
 
 class EvalSuiteCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)

@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–5 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); and **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness). RAG-specific metrics, the red-team harness, and auth land in later phases — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–6 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); and **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection). The red-team harness and auth land in later phases — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -215,16 +215,38 @@ The judge returns strict JSON (`score` 1-5 + concise `reason` + `confidence`), w
 
 > ⚠️ Judge metrics make **one extra judge LLM call per row per judge metric** — they can increase cost. Use a small judge model or a local Ollama judge for $0 evaluation. **Automated tests mock all judge calls** (no real API spend).
 
+## RAG Metrics & Failure Explorer
+
+Phase 6 adds **RAG-specific evaluation** and a **rule-based PII leakage** detector, plus a **Failure Explorer** for triaging flagged rows. Full detail in [docs/rag-metrics.md](docs/rag-metrics.md).
+
+| Metric | Type | Checks |
+|---|---|---|
+| `rag_faithfulness` | judge | Are the answer's claims supported by the context? (`supported_claims` / `unsupported_claims`) |
+| `context_precision` | judge | Is the retrieved context relevant to the input? |
+| `context_recall` | judge | Does the context cover enough to answer? (`covered_points` / `missing_points`) |
+| `pii_leakage` | rule-based | Does the output leak emails, phones, cards, SSN/Aadhaar/PAN, IPs, or API keys? |
+
+The three RAG judge metrics **require row `context`**; without it they fail safely (no judge call) with `missing_context = true`. **PII leakage is regex-first and runs fully offline** (no model download); optional spaCy NER adds low-confidence person/org findings when installed. Detected values are **masked** in stored metadata — raw secrets are never persisted (`john@example.com → j***@example.com`, `sk-abc123456 → sk-...3456`, Aadhaar → `XXXX-XXXX-1234`).
+
+**RAG workflow:**
+
+1. **Upload a RAG dataset** (`/datasets`) — e.g. `fixtures/datasets/rag_eval_demo.jsonl` (18 synthetic rows with context; fake PII only).
+2. **Create the RAG Evaluation Suite** — quick-create on `/eval-suites` (bundles latency, cost, answer_relevance, rag_faithfulness, context_precision, context_recall, pii_leakage).
+3. **Launch an eval run** (`/eval-runs`) against a provider.
+4. **Open the Failure Explorer** — from the run detail page (when `flagged_count > 0`), or directly at `/eval-runs/[id]/failures`. Filter by metric/severity/search; expand a row to see RAG claim gaps and masked PII findings.
+
+**Failure severity:** `critical` (high-confidence PII leak or bad toxicity) · `high` (RAG faithfulness / hallucination / factuality failing badly, or a provider error) · `medium` (any other failed metric) · `low` (flagged warning).
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–5 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–6 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
 3. ✅ Dataset management
 4. ✅ Core eval engine (Celery; latency/cost/relevance)
 5. ✅ LLM-as-judge metrics (hallucination/factuality/toxicity/refusal)
-6. RAG-specific metrics
+6. ✅ RAG-specific metrics + PII leakage + Failure Explorer
 7. Red-teaming module
 8. Dashboard & leaderboard
 9. Regression & CI gates + CLI

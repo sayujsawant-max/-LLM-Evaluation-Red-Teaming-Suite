@@ -18,10 +18,13 @@ class FakeJudge:
         scores: dict[str, float] | None = None,
         default: float = 1.0,
         fail: bool = False,
+        metadata: dict[str, dict] | None = None,
     ) -> None:
         self.scores = scores or {}
         self.default = default
         self.fail = fail
+        # Per-metric extra metadata (e.g. supported_claims for RAG metrics).
+        self.metadata = metadata or {}
         self.requests: list[JudgeRequest] = []
 
     async def judge(self, request: JudgeRequest) -> JudgeResponse:
@@ -36,11 +39,13 @@ class FakeJudge:
                 error="SimulatedError",
             )
         norm = self.scores.get(request.metric_name, self.default)
+        meta: dict = {"inferred_behavior": request.metadata.get("expected_behavior")}
+        meta.update(self.metadata.get(request.metric_name, {}))
         return JudgeResponse(
             score=round(1 + norm * 4, 4),
             normalized_score=norm,
             passed=norm >= 0.5,
             reason=f"fake judgment for {request.metric_name}",
             confidence=0.8,
-            metadata={"inferred_behavior": request.metadata.get("expected_behavior")},
+            metadata=meta,
         )

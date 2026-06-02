@@ -9,8 +9,10 @@ import type {
   DatasetRowsResponse,
   DatasetUploadResponse,
   DatasetValidationResponse,
+  EvalFailuresResponse,
   EvalResultsResponse,
   EvalRun,
+  EvalRunFailuresParams,
   EvalRunFilters,
   EvalRunLaunchPayload,
   EvalRunLaunchResponse,
@@ -169,6 +171,10 @@ export const api = {
   getEvalRunResults: (id: string, params: EvalRunResultsParams = {}) =>
     request<EvalResultsResponse>(
       `/eval-runs/${id}/results${qs(params as Record<string, unknown>)}`
+    ),
+  getEvalRunFailures: (id: string, params: EvalRunFailuresParams = {}) =>
+    request<EvalFailuresResponse>(
+      `/eval-runs/${id}/failures${qs(params as Record<string, unknown>)}`
     ),
   cancelEvalRun: (id: string) =>
     request<{ run: EvalRun; message: string }>(`/eval-runs/${id}/cancel`, {

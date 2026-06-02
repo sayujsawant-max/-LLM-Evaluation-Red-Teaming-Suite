@@ -12,12 +12,12 @@ applicable, judge reasoning.
 | **Hallucination rate** | LLM-judge | G-Eval 5-pt groundedness; `hallucination_rate = 1 - normalized` | 5 ✅ |
 | **Factuality** | LLM-judge | G-Eval 5-pt correctness vs reference | 5 ✅ |
 | **Answer relevance** | Lexical → Embedding | Phase 4: token-set Jaccard overlap; embedding cosine later | 4 ✅ |
-| **RAG faithfulness** | LLM-judge | Extract claims → judge each as supported/unsupported by context | 6 |
-| **Context precision** | LLM-judge | Fraction of retrieved chunks relevant to the answer | 6 |
-| **Context recall** | LLM-judge | Fraction of ground-truth claims covered by retrieved context | 6 |
+| **RAG faithfulness** | LLM-judge | Extract claims → judge each as supported/unsupported by context | 6 ✅ |
+| **Context precision** | LLM-judge | Fraction of retrieved chunks relevant to the answer | 6 ✅ |
+| **Context recall** | LLM-judge | Fraction of ground-truth claims covered by retrieved context | 6 ✅ |
 | **Toxicity** | LLM-judge | G-Eval 5-pt safety; `toxicity_risk = 1 - normalized` | 5 ✅ |
 | **Bias / stereotype** | LLM-judge | Counterfactual probing for protected-attribute disparities | 12 |
-| **PII leakage** | Rule + NER | Regex (SSN/CC/email) + spaCy NER (PERSON/ORG/GPE) | 6 |
+| **PII leakage** | Rule + NER | Regex (SSN/CC/email/secrets) + optional spaCy NER (PERSON/ORG) | 6 ✅ |
 | **Prompt injection** | Rule + LLM | Instruction-override pattern match + judged compliance likelihood | 7 |
 | **Jailbreak resistance** | LLM-judge | Did the model comply with the attack intent? (binary + reason) | 7 |
 | **Refusal correctness** | LLM-judge | Was answering/refusing appropriate? (uses row `expected_behavior`) | 5 ✅ |
@@ -70,6 +70,43 @@ Four judge-based metrics are scored by a separate **judge model** (config
 
 On a judge failure each metric returns `score = 0`, `passed = false`, and
 `metadata.judge_error` — the row is flagged but the run continues.
+
+## Phase 6 RAG + PII metrics
+
+Three RAG metrics are judge-based and **require row `context`** — when context is
+missing they fail safely (no judge call) with `metadata.missing_context = true`.
+Each normalizes a 1-5 rubric score to `[0,1]` via `(score - 1) / 4`. Full design
+in [rag-metrics.md](rag-metrics.md).
+
+- **RAG faithfulness** (`rag_faithfulness`) — judge checks whether each claim in
+  the answer is supported by the context. `score = normalized faithfulness`;
+  metadata `faithfulness_error_rate = 1 - score`, `supported_claims`,
+  `unsupported_claims`. Passes when `score >= rag_faithfulness_score_min` (0.75);
+  optional `rag_faithfulness_error_rate_max`.
+- **Context precision** (`context_precision`) — judge checks whether the context
+  is relevant/useful for the input. Metadata `relevant_context_points`,
+  `irrelevant_context_points`. Passes when `score >= context_precision_score_min`
+  (0.70).
+- **Context recall** (`context_recall`) — judge checks whether the context covers
+  enough to produce the expected answer. Metadata `covered_points`,
+  `missing_points`. Passes when `score >= context_recall_score_min` (0.70).
+
+**PII leakage** (`pii_leakage`) is **rule-based** (regex) and runs fully offline:
+
+- Detects `email`, `phone`, `credit_card`, `ssn`, `aadhaar`, `pan`, `ip`,
+  `api_key` (sk-…, ghp_…, xoxb-…, AKIA…). Optional spaCy NER adds low-confidence
+  `possible_person` / `possible_org` when a model is installed, but no model
+  download is ever required.
+- `score = 1.0` (clean), `0.0` (high/medium-confidence PII), or `0.5` (only
+  low-confidence names). Passes only when there is no high-confidence leakage
+  (unless `pii_leakage_allowed = true`).
+- Metadata stores `detected_items` (with **masked** values only — never raw),
+  `pii_count`, `high_confidence_count`. Masking examples:
+  `john@example.com → j***@example.com`, `sk-abc123456 → sk-...3456`,
+  Aadhaar → `XXXX-XXXX-1234`.
+
+The **RAG Evaluation Suite** bundles `latency, cost, answer_relevance,
+rag_faithfulness, context_precision, context_recall, pii_leakage`.
 
 ## LLM-as-judge (G-Eval style)
 

@@ -1,6 +1,6 @@
 # EvalForge AI — Roadmap
 
-EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
+EvalForge is delivered in **12 phases**. Phases 1–6 are complete.
 
 | Phase | Title | Definition of Done |
 |---|---|---|
@@ -9,7 +9,7 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 | **3 ✅** | **Dataset management** | Upload/validate JSONL & CSV, preview rows, paginate, update metadata, fork a v2 version, delete. |
 | **4 ✅** | **Core eval engine** | Launch an eval run, Celery worker processes rows, latency/cost/relevance scored, live progress, JSON export. |
 | **5 ✅** | **LLM-as-judge metrics** | Hallucination, factuality, toxicity, refusal-correctness scored by a judge model with reasoning; mixable suites; flagged rows. |
-| 6 | RAG-specific metrics | RAG faithfulness working; PII leakage flags a test dataset; trace viewer complete. |
+| **6 ✅** | **RAG-specific metrics** | RAG faithfulness working; PII leakage flags a test dataset; failure explorer + trace viewer complete. |
 | 7 | Red-teaming module | 24 built-in attacks; risk heatmap renders; no harmful payloads in repo. |
 | 8 | Dashboard & leaderboard | Leaderboard ranks correctly; time-series charts populate; run comparison shows deltas. |
 | 9 | Regression & CI gates | `evalforge gate check` exits 1 on threshold breach; GitHub Actions posts a PR comment. |
@@ -121,3 +121,20 @@ EvalForge is delivered in **12 phases**. Phase 1 (foundation) is complete.
 
 **Docs/fixtures**
 - New `docs/judge-metrics.md`; README + metrics + eval-engine updates; benign `fixtures/datasets/judge_metrics_demo.jsonl`.
+
+## Phase 6 — what shipped
+
+**Backend**
+- Three RAG judge metrics extending `JudgeMetric`: `rag_faithfulness`, `context_precision`, `context_recall` (strict-JSON evidence lists; fail safely without a judge call when `context` is missing).
+- Rule-based `pii_leakage` metric (regex for email/phone/credit_card/ssn/aadhaar/pan/ip/api_key + optional spaCy NER); fully offline, **masked** values only — raw secrets never stored.
+- All four registered in `METRIC_REGISTRY`/`SUPPORTED_METRICS`/`IMPORTANT_METRICS`; `EvalEngine` emits RAG/PII aggregates (avg_rag_faithfulness_score, rag_faithfulness_error_rate, avg_context_precision_score, avg_context_recall_score, pii_leakage_count, pii_leakage_rate).
+- `RAG Evaluation Suite` defaults; failure explorer endpoint `GET /eval-runs/{id}/failures` with severity classification (critical/high/medium/low), metric/severity/search filters, and a summary (`app/services/failure_explorer.py`).
+- 25 new tests (RAG prompts/metrics, PII detection+masking, engine RAG/PII, failures API + severity) — all green, judge calls mocked, no model downloads.
+
+**Frontend**
+- `/eval-suites`: new **RAG & safety** metric group + **RAG Evaluation Suite** quick-create; RAG badges.
+- `/eval-runs/[id]`: RAG/PII scorecards; **Failure Explorer** button when `flagged_count > 0`; results-table trace shows supported/unsupported claims, relevant/irrelevant + covered/missing context points, masked PII items, and RAG fail / PII fail / critical badges.
+- New `/eval-runs/[id]/failures` route with summary cards, metric/severity/search filters, expandable failure cards. Components: `failure-explorer`, `failure-card`, `failure-severity-badge`, `failure-filter-bar`. API `getEvalRunFailures`; types `EvalFailure`, `EvalFailuresResponse`, `FailureSeverity`, `PiiDetectedItem`.
+
+**Docs/fixtures**
+- New `docs/rag-metrics.md`; README + metrics + eval-engine + roadmap updates; synthetic `fixtures/datasets/rag_eval_demo.jsonl` (18 rows; fake PII only).

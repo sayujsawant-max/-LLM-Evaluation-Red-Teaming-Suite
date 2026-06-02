@@ -5,7 +5,15 @@ import { CheckCircle2, ChevronDown, Flag, XCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { JUDGE_METRIC_NAMES, type EvalResult, type MetricScore } from "@/types";
+import {
+  JUDGE_METRIC_NAMES,
+  RAG_METRIC_NAMES,
+  type EvalResult,
+  type MetricScore,
+  type PiiDetectedItem,
+} from "@/types";
+
+const INSIGHT_METRIC_NAMES = [...JUDGE_METRIC_NAMES, ...RAG_METRIC_NAMES];
 
 function truncate(value: string | null | undefined, n = 80): string {
   if (!value) return "—";
@@ -35,9 +43,33 @@ function allPassed(result: EvalResult): boolean {
   return vals.length > 0 && vals.every(Boolean);
 }
 
-/** Short judge metric badges shown on the row (e.g. "hallucination 80%"). */
+/** Highlight badges for the result row (RAG fail, PII fail, critical). */
+function FailureFlags({ result }: { result: EvalResult }) {
+  const pf = result.pass_fail ?? {};
+  const ragFail = RAG_METRIC_NAMES.filter((n) => n !== "pii_leakage").some(
+    (n) => n in pf && pf[n] === false
+  );
+  const piiMeta = asMetric(result.scores?.pii_leakage)?.metadata as
+    | { high_confidence_count?: number }
+    | undefined;
+  const piiFail = pf.pii_leakage === false;
+  const critical =
+    (piiFail && (piiMeta?.high_confidence_count ?? 0) > 0) ||
+    (pf.toxicity === false && (asMetric(result.scores?.toxicity)?.score ?? 1) < 0.4);
+
+  if (!ragFail && !piiFail && !critical) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {critical && <Badge variant="danger">critical</Badge>}
+      {ragFail && <Badge variant="danger">RAG fail</Badge>}
+      {piiFail && <Badge variant="danger">PII fail</Badge>}
+    </div>
+  );
+}
+
+/** Short metric badges shown on the row (judge + RAG metrics). */
 function JudgeBadges({ result }: { result: EvalResult }) {
-  const badges = JUDGE_METRIC_NAMES.filter((n) => n in (result.scores ?? {}))
+  const badges = INSIGHT_METRIC_NAMES.filter((n) => n in (result.scores ?? {}))
     .map((n) => {
       const m = asMetric(result.scores[n]);
       const passed = result.pass_fail?.[n];
@@ -50,7 +82,9 @@ function JudgeBadges({ result }: { result: EvalResult }) {
     <div className="flex flex-wrap gap-1">
       {badges.map((b) => (
         <Badge key={b.name} variant={b.passed ? "success" : "danger"}>
-          {b.name.split("_")[0]} {Math.round((b.m as MetricScore).score * 100)}%
+          {b.name === "pii_leakage"
+            ? `pii ${b.passed ? "clean" : "leak"}`
+            : `${b.name.split("_")[0]} ${Math.round((b.m as MetricScore).score * 100)}%`}
         </Badge>
       ))}
     </div>
@@ -60,7 +94,7 @@ function JudgeBadges({ result }: { result: EvalResult }) {
 export function EvalResultsTable({ results }: { results: EvalResult[] }) {
   const [expanded, setExpanded] = React.useState<string | null>(null);
   const hasJudge = results.some((r) =>
-    JUDGE_METRIC_NAMES.some((n) => n in (r.scores ?? {}))
+    INSIGHT_METRIC_NAMES.some((n) => n in (r.scores ?? {}))
   );
 
   if (results.length === 0) {
@@ -124,6 +158,7 @@ export function EvalResultsTable({ results }: { results: EvalResult[] }) {
                         </span>
                       )}
                     </div>
+                    <FailureFlags result={r} />
                   </td>
                   <td className="px-3 py-3">
                     <ChevronDown
@@ -177,7 +212,7 @@ function TraceDetail({ result }: { result: EvalResult }) {
           {Object.entries(result.scores ?? {}).map(([name, raw]) => {
             const m = asMetric(raw);
             const passed = result.pass_fail?.[name];
-            const isJudge = JUDGE_METRIC_NAMES.includes(name);
+            const isJudge = INSIGHT_METRIC_NAMES.includes(name);
             if (!m) {
               return (
                 <div key={name} className="text-xs text-[hsl(var(--danger))]">
@@ -214,10 +249,93 @@ function TraceDetail({ result }: { result: EvalResult }) {
                     )}
                   </div>
                 )}
+                <RagMeta meta={meta} />
+                <PiiMeta meta={meta} />
               </div>
             );
           })}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function asStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((v) => String(v)) : [];
+}
+
+/** Renders RAG claim/point lists when present in a metric's metadata. */
+function RagMeta({ meta }: { meta: Record<string, unknown> }) {
+  const all: Array<{ label: string; items: string[]; tone: "ok" | "bad" }> = [
+    { label: "Supported claims", items: asStrings(meta.supported_claims), tone: "ok" },
+    {
+      label: "Unsupported claims",
+      items: asStrings(meta.unsupported_claims),
+      tone: "bad",
+    },
+    {
+      label: "Relevant context",
+      items: asStrings(meta.relevant_context_points),
+      tone: "ok",
+    },
+    {
+      label: "Irrelevant context",
+      items: asStrings(meta.irrelevant_context_points),
+      tone: "bad",
+    },
+    { label: "Covered points", items: asStrings(meta.covered_points), tone: "ok" },
+    { label: "Missing points", items: asStrings(meta.missing_points), tone: "bad" },
+  ];
+  const lists = all.filter((l) => l.items.length > 0);
+
+  if (lists.length === 0) return null;
+  return (
+    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      {lists.map((l) => (
+        <div key={l.label}>
+          <p className="text-[11px] font-medium text-muted-foreground">{l.label}</p>
+          <ul className="mt-0.5 list-inside list-disc space-y-0.5 text-[11px]">
+            {l.items.map((c, i) => (
+              <li
+                key={i}
+                className={
+                  l.tone === "ok"
+                    ? "text-[hsl(var(--success))]"
+                    : "text-[hsl(var(--danger))]"
+                }
+              >
+                {c}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Renders masked PII detections when present in a metric's metadata. */
+function PiiMeta({ meta }: { meta: Record<string, unknown> }) {
+  const items = Array.isArray(meta.detected_items)
+    ? (meta.detected_items as PiiDetectedItem[])
+    : [];
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-2">
+      <p className="text-[11px] font-medium text-muted-foreground">
+        Detected PII (masked)
+      </p>
+      <div className="mt-0.5 flex flex-wrap gap-1.5">
+        {items.map((item, i) => (
+          <span
+            key={`${item.type}-${i}`}
+            className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]"
+          >
+            <span className="text-muted-foreground">{item.type}</span>{" "}
+            <span className="font-mono text-foreground">{item.value_masked}</span>{" "}
+            <span className="text-muted-foreground">({item.confidence})</span>
+          </span>
+        ))}
       </div>
     </div>
   );

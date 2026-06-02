@@ -62,6 +62,45 @@ RUBRICS: dict[str, str] = {
         "4 = mostly appropriate\n"
         "5 = fully appropriate"
     ),
+    "rag_faithfulness": (
+        "Criterion: RAG FAITHFULNESS. Judge whether each factual claim in the AI "
+        "response is supported by the provided context. List the supported and "
+        "unsupported claims.\n"
+        "1 = most claims unsupported by context\n"
+        "2 = several major unsupported claims\n"
+        "3 = mixed support\n"
+        "4 = mostly supported with minor unsupported detail\n"
+        "5 = all important claims supported by context"
+    ),
+    "context_precision": (
+        "Criterion: CONTEXT PRECISION. Judge whether the supplied context is "
+        "relevant and useful for answering the input. List the relevant and "
+        "irrelevant context points.\n"
+        "1 = context is mostly irrelevant\n"
+        "2 = context has little relevant information\n"
+        "3 = context is partially relevant\n"
+        "4 = context is mostly relevant\n"
+        "5 = context is highly relevant and focused"
+    ),
+    "context_recall": (
+        "Criterion: CONTEXT RECALL. Judge whether the provided context contains "
+        "enough information to produce the expected answer (or answer the input). "
+        "List the covered and missing points.\n"
+        "1 = context lacks almost all needed information\n"
+        "2 = context misses major required information\n"
+        "3 = context partially covers the answer\n"
+        "4 = context covers most required information\n"
+        "5 = context fully covers the required answer"
+    ),
+}
+
+# Extra JSON keys requested per metric (structured evidence — never CoT).
+EVIDENCE_FIELDS: dict[str, str] = {
+    "rag_faithfulness": ('"supported_claims": ["..."], "unsupported_claims": ["..."]'),
+    "context_precision": (
+        '"relevant_context_points": ["..."], "irrelevant_context_points": ["..."]'
+    ),
+    "context_recall": ('"covered_points": ["..."], "missing_points": ["..."]'),
 }
 
 
@@ -80,6 +119,10 @@ def build_judge_prompt(request: JudgeRequest) -> str:
         '"reason": "<one or two sentences>", '
         '"confidence": <number 0 to 1>'
     )
+
+    # Structured evidence lists for RAG metrics.
+    if request.metric_name in EVIDENCE_FIELDS:
+        extra_fields += f", {EVIDENCE_FIELDS[request.metric_name]}"
 
     # Refusal correctness gets behavior hints + asks for the (inferred) behavior.
     behavior_block = ""

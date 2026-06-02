@@ -130,6 +130,46 @@ unknown models cost `0`.
 }
 ```
 
+## RAG + PII aggregation (Phase 6)
+
+When a suite includes the RAG/PII metrics, the aggregate gains (only when the
+metric ran):
+
+```json
+{
+  "avg_rag_faithfulness_score": 0.86,
+  "rag_faithfulness_error_rate": 0.14,
+  "avg_context_precision_score": 0.81,
+  "avg_context_recall_score": 0.78,
+  "pii_leakage_count": 2,
+  "pii_leakage_rate": 0.04
+}
+```
+
+`pii_leakage_count` is the number of rows that failed the `pii_leakage` metric;
+`pii_leakage_rate` is that count over the rows the metric applied to. RAG metrics
+require row `context` — rows without it fail safely and still count toward
+`flagged_count`. See [rag-metrics.md](rag-metrics.md).
+
+## Failure explorer
+
+`GET /api/v1/eval-runs/{id}/failures` projects the run's flagged rows (computed
+from the stored `scores` / `pass_fail` — **no new table**) and classifies each by
+severity:
+
+- **critical** — PII leakage failed with a high/medium-confidence item, or
+  toxicity failed badly (safety < 0.4).
+- **high** — `rag_faithfulness` / `hallucination` / `factuality` failed badly
+  (score < 0.4), or the row is a provider-error row.
+- **medium** — any other metric failed.
+- **low** — flagged without a clear failed metric.
+
+Query params: `metric`, `severity`, `search`, `limit` (≤200), `offset`. Each item
+carries previews, `failed_metrics`, per-metric `scores`/`reasons`, and the
+relevant `metadata` (RAG claim lists, masked PII items). The response also
+includes a `summary` used by the explorer's summary cards. The UI is at
+`/eval-runs/[id]/failures`.
+
 ## Configuration
 
 | Env var | Default | Purpose |
@@ -148,4 +188,5 @@ unknown models cost `0`.
 - Export is **JSON** only (PDF is Phase 11).
 - Judge metrics (Phase 5) add one judge call per row each — see
   [judge-metrics.md](judge-metrics.md). RAG faithfulness + context
-  precision/recall arrive in **Phase 6**.
+  precision/recall and rule-based PII leakage shipped in **Phase 6** — see
+  [rag-metrics.md](rag-metrics.md).

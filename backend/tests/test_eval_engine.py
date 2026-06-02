@@ -304,3 +304,102 @@ async def test_judge_failure_does_not_crash_run(db_session: AsyncSession) -> Non
         select(func.count()).select_from(EvalResult).where(EvalResult.run_id == run.id)
     )
     assert count == 2  # rows still produced results
+
+
+# --------------------------------------------------------------------------- #
+# RAG + PII metrics (Phase 6)
+# --------------------------------------------------------------------------- #
+RAG_METRICS = [
+    "latency",
+    "cost",
+    "answer_relevance",
+    "rag_faithfulness",
+    "context_precision",
+    "context_recall",
+    "pii_leakage",
+]
+
+
+async def _use_rag_suite(db: AsyncSession, seed: dict) -> None:
+    """Switch the suite to the RAG metrics and give both rows real context."""
+    suite = seed["suite"]
+    suite.metrics = list(RAG_METRICS)
+    suite.metric_config = {
+        "rag_faithfulness_score_min": 0.75,
+        "context_precision_score_min": 0.70,
+        "context_recall_score_min": 0.70,
+        "pii_leakage_allowed": False,
+    }
+    rows = (
+        await db.scalars(
+            select(DatasetRow).where(DatasetRow.dataset_id == seed["dataset"].id)
+        )
+    ).all()
+    for row in rows:
+        row.context = "Reference context that supports the answer."
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_engine_runs_rag_metrics_and_aggregates(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_rag_suite(db_session, seed)
+    judge = FakeJudge(default=1.0)  # all RAG judge metrics pass
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.status == "completed"
+    agg = run.aggregate_scores
+    assert agg["avg_rag_faithfulness_score"] == 1.0
+    assert agg["rag_faithfulness_error_rate"] == 0.0
+    assert agg["avg_context_precision_score"] == 1.0
+    assert agg["avg_context_recall_score"] == 1.0
+    assert agg["pii_leakage_count"] == 0
+    assert agg["pii_leakage_rate"] == 0.0
+    assert agg["flagged_count"] == 0
+
+    result = await db_session.scalar(
+        select(EvalResult).where(EvalResult.run_id == run.id)
+    )
+    assert "rag_faithfulness" in result.scores
+    assert "pii_leakage" in result.scores
+
+
+@pytest.mark.asyncio
+async def test_engine_flags_failed_rag_faithfulness(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_rag_suite(db_session, seed)
+    judge = FakeJudge(scores={"rag_faithfulness": 0.0}, default=1.0)
+
+    await EvalEngine(db_session, llm_client=_good_llm(), judge=judge).run_eval_run(
+        seed["run"].id
+    )
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.aggregate_scores["avg_rag_faithfulness_score"] == 0.0
+    assert run.aggregate_scores["rag_faithfulness_error_rate"] == 1.0
+    assert run.aggregate_scores["flagged_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_engine_flags_pii_leakage(db_session: AsyncSession) -> None:
+    seed = await _seed(db_session)
+    await _use_rag_suite(db_session, seed)
+    judge = FakeJudge(default=1.0)
+    # Model output leaks an email + API key for both rows.
+    llm = FakeLLM(
+        {
+            "What is the capital of France?": "Email alex.demo@example.com now.",
+            "What is 2 plus 2?": "Use key sk-demo1234567890 please.",
+        }
+    )
+
+    await EvalEngine(db_session, llm_client=llm, judge=judge).run_eval_run(seed["run"].id)
+
+    run = await db_session.get(EvalRun, seed["run"].id)
+    assert run.aggregate_scores["pii_leakage_count"] == 2
+    assert run.aggregate_scores["pii_leakage_rate"] == 1.0
+    assert run.aggregate_scores["flagged_count"] == 2

@@ -73,6 +73,41 @@ export function EvalScoreSummary({ run }: { run: EvalRun }) {
       value: pct(agg.avg_refusal_correctness_score),
     });
   }
+  if (agg.avg_rag_faithfulness_score != null) {
+    stats.push({
+      label: "RAG faithfulness",
+      value: pct(agg.avg_rag_faithfulness_score),
+    });
+    stats.push({
+      label: "Faithfulness error rate",
+      value: pct(agg.rag_faithfulness_error_rate),
+      intent: (agg.rag_faithfulness_error_rate ?? 0) > 0.25 ? "danger" : "default",
+    });
+  }
+  if (agg.avg_context_precision_score != null) {
+    stats.push({
+      label: "Context precision",
+      value: pct(agg.avg_context_precision_score),
+    });
+  }
+  if (agg.avg_context_recall_score != null) {
+    stats.push({
+      label: "Context recall",
+      value: pct(agg.avg_context_recall_score),
+    });
+  }
+  if (agg.pii_leakage_count != null) {
+    stats.push({
+      label: "PII leakage count",
+      value: String(agg.pii_leakage_count),
+      intent: (agg.pii_leakage_count ?? 0) > 0 ? "danger" : "default",
+    });
+    stats.push({
+      label: "PII leakage rate",
+      value: pct(agg.pii_leakage_rate),
+      intent: (agg.pii_leakage_rate ?? 0) > 0 ? "danger" : "default",
+    });
+  }
   stats.push({
     label: "Flagged",
     value: String(agg.flagged_count ?? 0),

@@ -28,6 +28,9 @@ from app.models import (
     ProviderConfig,
 )
 from app.schemas.eval_runs import (
+    EvalFailureItem,
+    EvalFailuresResponse,
+    EvalFailuresSummary,
     EvalResultResponse,
     EvalResultsResponse,
     EvalRunCancelResponse,
@@ -37,6 +40,7 @@ from app.schemas.eval_runs import (
     EvalRunListResponse,
     EvalRunResponse,
 )
+from app.services.failure_explorer import project_failure, summarize_failures
 from app.workers.eval_tasks import enqueue_eval_run
 
 logger = get_logger("evalforge.eval_runs")
@@ -188,6 +192,54 @@ async def get_eval_run_results(
         total=total or 0,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get(
+    "/{run_id}/failures",
+    response_model=EvalFailuresResponse,
+    summary="Flagged/failed rows with severity (failure explorer)",
+)
+async def get_eval_run_failures(
+    run_id: uuid.UUID,
+    metric: str | None = Query(None),
+    severity: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    search: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> EvalFailuresResponse:
+    await _get_owned_run(run_id, db, org)
+
+    rows = (
+        await db.scalars(
+            select(EvalResult)
+            .where(EvalResult.run_id == run_id, EvalResult.flagged.is_(True))
+            .order_by(EvalResult.row_index)
+        )
+    ).all()
+
+    projected = [project_failure(r) for r in rows]
+    summary = EvalFailuresSummary(**summarize_failures(projected))
+
+    filtered = projected
+    if metric:
+        filtered = [p for p in filtered if metric in p["failed_metrics"]]
+    if severity:
+        filtered = [p for p in filtered if p["severity"] == severity]
+    if search:
+        needle = search.lower()
+        filtered = [p for p in filtered if needle in p["_search"]]
+
+    total = len(filtered)
+    page = filtered[offset : offset + limit]
+    items = [
+        EvalFailureItem(**{k: v for k, v in p.items() if not k.startswith("_")})
+        for p in page
+    ]
+    return EvalFailuresResponse(
+        items=items, total=total, limit=limit, offset=offset, summary=summary
     )
 
 

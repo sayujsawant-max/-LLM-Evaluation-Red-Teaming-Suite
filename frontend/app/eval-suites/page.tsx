@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { Gavel, ListChecks, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  FileSearch,
+  Gavel,
+  ListChecks,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Button } from "@/components/ui/button";
@@ -15,9 +23,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import {
   DEFAULT_JUDGE_SUITE_CONFIG,
+  DEFAULT_RAG_SUITE_CONFIG,
   DEFAULT_SUITE_CONFIG,
   JUDGE_METRIC_NAMES,
   METRIC_CATALOG,
+  RAG_METRIC_NAMES,
   type EvalSuite,
   type MetricInfo,
 } from "@/types";
@@ -45,7 +55,7 @@ export default function EvalSuitesPage() {
     void load();
   }, [load]);
 
-  async function quickCreate(kind: "relevance" | "judge") {
+  async function quickCreate(kind: "relevance" | "judge" | "rag") {
     setBusy(kind);
     setError(null);
     try {
@@ -56,7 +66,7 @@ export default function EvalSuitesPage() {
           metrics: ["latency", "cost", "answer_relevance"],
           metric_config: DEFAULT_SUITE_CONFIG,
         });
-      } else {
+      } else if (kind === "judge") {
         await api.createEvalSuite({
           name: "Core Judge Suite",
           description:
@@ -71,6 +81,22 @@ export default function EvalSuitesPage() {
             "refusal_correctness",
           ],
           metric_config: DEFAULT_JUDGE_SUITE_CONFIG,
+        });
+      } else {
+        await api.createEvalSuite({
+          name: "RAG Evaluation Suite",
+          description:
+            "RAG faithfulness, context precision/recall, and rule-based PII leakage detection.",
+          metrics: [
+            "latency",
+            "cost",
+            "answer_relevance",
+            "rag_faithfulness",
+            "context_precision",
+            "context_recall",
+            "pii_leakage",
+          ],
+          metric_config: { ...DEFAULT_RAG_SUITE_CONFIG, pii_leakage_allowed: false },
         });
       }
       await load();
@@ -128,6 +154,19 @@ export default function EvalSuitesPage() {
               <Gavel className="h-4 w-4" />
             )}
             Core Judge Suite
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => quickCreate("rag")}
+            disabled={busy !== null}
+          >
+            {busy === "rag" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileSearch className="h-4 w-4" />
+            )}
+            RAG Evaluation Suite
           </Button>
           <Button size="sm" onClick={() => setDialogOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -198,13 +237,16 @@ function SuiteCard({
   onDelete: (s: EvalSuite) => void;
 }) {
   const hasJudge = suite.metrics.some((m) => JUDGE_METRIC_NAMES.includes(m));
+  const hasRag = suite.metrics.some((m) => RAG_METRIC_NAMES.includes(m));
   return (
     <Card className="flex flex-col">
       <CardContent className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              {hasJudge ? (
+              {hasRag ? (
+                <FileSearch className="h-4 w-4" />
+              ) : hasJudge ? (
                 <Gavel className="h-4 w-4" />
               ) : (
                 <ListChecks className="h-4 w-4" />
@@ -233,7 +275,13 @@ function SuiteCard({
             {suite.metrics.map((m) => (
               <Badge
                 key={m}
-                variant={JUDGE_METRIC_NAMES.includes(m) ? "warning" : "default"}
+                variant={
+                  RAG_METRIC_NAMES.includes(m)
+                    ? "secondary"
+                    : JUDGE_METRIC_NAMES.includes(m)
+                      ? "warning"
+                      : "default"
+                }
               >
                 {m}
               </Badge>
@@ -325,6 +373,7 @@ function CreateSuiteDialog({
 
   const basic = METRIC_CATALOG.filter((m) => m.category === "basic");
   const judge = METRIC_CATALOG.filter((m) => m.category === "judge");
+  const rag = METRIC_CATALOG.filter((m) => m.category === "rag");
 
   return (
     <Dialog
@@ -367,6 +416,15 @@ function CreateSuiteDialog({
           onToggle={toggle}
           onThreshold={(k, v) => setThresholds((t) => ({ ...t, [k]: v }))}
           note="Judge metrics call the configured judge model and may add cost."
+        />
+        <MetricGroup
+          title="RAG & safety"
+          metrics={rag}
+          selected={selected}
+          thresholds={thresholds}
+          onToggle={toggle}
+          onThreshold={(k, v) => setThresholds((t) => ({ ...t, [k]: v }))}
+          note="RAG metrics need row context; PII leakage is rule-based and runs offline."
         />
 
         <div className="space-y-2">
