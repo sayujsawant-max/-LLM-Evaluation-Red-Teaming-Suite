@@ -40,6 +40,15 @@ import type {
   RedTeamRunLaunchResponse,
   RedTeamRunListResponse,
   RedTeamSeedResponse,
+  CostLatencyTrendResponse,
+  DashboardOverview,
+  EvalRunComparison,
+  LeaderboardFilters,
+  MetricTrendResponse,
+  ProviderLeaderboardResponse,
+  RedTeamRunComparison,
+  RiskTrendResponse,
+  TrendParams,
 } from "@/types";
 
 const API_BASE =
@@ -239,6 +248,33 @@ export const api = {
   exportRedteamRunUrl: (id: string) => `${API_V1}/redteam/runs/${id}/export`,
   exportRedteamRun: (id: string) =>
     request<{ run: RedTeamRun; results: unknown[] }>(`/redteam/runs/${id}/export`),
+
+  // ---- Analytics ----
+  getDashboardOverview: () => request<DashboardOverview>("/analytics/overview"),
+  getProviderLeaderboard: (filters: LeaderboardFilters = {}) =>
+    request<ProviderLeaderboardResponse>(
+      `/analytics/leaderboard${qs(filters as Record<string, unknown>)}`
+    ),
+  getMetricTrend: (metric: string, params: TrendParams = {}) =>
+    request<MetricTrendResponse>(
+      `/analytics/trends${qs({ metric, ...params } as Record<string, unknown>)}`
+    ),
+  getCostLatencyTrend: (params: TrendParams = {}) =>
+    request<CostLatencyTrendResponse>(
+      `/analytics/cost-latency${qs(params as Record<string, unknown>)}`
+    ),
+  getRiskTrend: (params: TrendParams = {}) =>
+    request<RiskTrendResponse>(
+      `/analytics/risk-trend${qs(params as Record<string, unknown>)}`
+    ),
+  compareEvalRuns: (runAId: string, runBId: string) =>
+    request<EvalRunComparison>(
+      `/analytics/compare/eval-runs${qs({ run_a_id: runAId, run_b_id: runBId })}`
+    ),
+  compareRedteamRuns: (runAId: string, runBId: string) =>
+    request<RedTeamRunComparison>(
+      `/analytics/compare/redteam-runs${qs({ run_a_id: runAId, run_b_id: runBId })}`
+    ),
 };
 
 export { API_BASE, API_V1 };

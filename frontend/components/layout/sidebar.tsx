@@ -10,6 +10,7 @@ import {
   PlayCircle,
   ShieldAlert,
   Trophy,
+  GitCompareArrows,
   FileText,
   GitPullRequestArrow,
   Settings,
@@ -26,6 +27,7 @@ export const NAV_ITEMS = [
   { href: "/eval-runs", label: "Eval Runs", icon: PlayCircle },
   { href: "/redteam", label: "Red Team", icon: ShieldAlert },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { href: "/compare", label: "Compare", icon: GitCompareArrows },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/ci-gates", label: "CI Gates", icon: GitPullRequestArrow },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -65,7 +67,7 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
-        v0.1.0 · Phase 1
+        v0.1.0 · Phase 8
       </div>
     </aside>
   );

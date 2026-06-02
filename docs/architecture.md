@@ -121,6 +121,18 @@ The same Celery worker runs `evalforge.run_redteam_job`, which drives
 4. The UI polls status/results/heatmap while active. See
    [redteam-module.md](redteam-module.md) and [redteam-safety.md](redteam-safety.md).
 
+### Analytics service _(Phase 8 — implemented)_
+`services/analytics.py` + `routers/analytics.py` power the dashboard, leaderboard,
+trends, and run comparison. It is **read-only** and aggregates from the existing
+`eval_runs.aggregate_scores` / `redteam_runs.results_summary` JSON (no new
+tables): counts and quality/safety/ops averages for the overview; a
+provider/model leaderboard ranked by a transparent **composite score** (0.65 eval
+quality + 0.20 red-team safety + 0.15 ops, with missing components renormalized);
+per-day metric/cost-latency/risk trends; and eval/red-team run comparisons with
+per-metric deltas and a "better run" verdict. At demo scale it loads an org's runs
+and aggregates in Python; secrets and raw PII are never surfaced. See
+[analytics.md](analytics.md).
+
 ### LLM provider adapters _(Phase 2 — implemented)_
 `services/llm_client.py` wraps [`litellm`](https://github.com/BerriAI/litellm) so a
 single interface speaks to OpenAI, Anthropic, Gemini, Ollama, and

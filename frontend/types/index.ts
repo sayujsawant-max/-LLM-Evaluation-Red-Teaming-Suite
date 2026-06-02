@@ -715,3 +715,207 @@ export const REDTEAM_SEVERITIES: RedTeamSeverity[] = [
   "high",
   "critical",
 ];
+
+// ---- Analytics (Phase 8) ----
+export interface DashboardMetricCard {
+  label: string;
+  value: string;
+  intent: "default" | "success" | "warning" | "danger";
+  hint?: string | null;
+}
+
+export interface RecentActivityItem {
+  kind: "eval_run" | "redteam_run";
+  id: string;
+  name: string | null;
+  status: string;
+  provider_name: string | null;
+  headline: string | null;
+  created_at: string;
+}
+
+export interface RiskSummaryData {
+  total_flagged_results: number;
+  total_pii_leakages: number;
+  avg_hallucination_rate: number | null;
+  avg_redteam_risk_score: number | null;
+  high_risk_redteam_runs: number;
+  top_failed_categories: string[];
+}
+
+export interface TopProviderSummary {
+  provider_config_id: string | null;
+  provider_name: string | null;
+  provider: string | null;
+  model: string | null;
+  composite_score: number | null;
+  avg_pass_rate: number | null;
+  avg_redteam_risk_score: number | null;
+}
+
+export interface DashboardOverview {
+  total_eval_runs: number;
+  total_redteam_runs: number;
+  total_datasets: number;
+  total_providers: number;
+  completed_eval_runs: number;
+  failed_eval_runs: number;
+  completed_redteam_runs: number;
+  failed_redteam_runs: number;
+  avg_eval_pass_rate: number | null;
+  avg_hallucination_rate: number | null;
+  avg_rag_faithfulness_score: number | null;
+  avg_redteam_risk_score: number | null;
+  total_flagged_results: number;
+  total_pii_leakages: number;
+  total_cost_usd: number;
+  avg_latency_ms: number | null;
+  cards: DashboardMetricCard[];
+  recent_activity: RecentActivityItem[];
+  top_provider_summary: TopProviderSummary | null;
+  risk_summary: RiskSummaryData;
+}
+
+export interface ProviderLeaderboardRow {
+  provider_config_id: string;
+  provider_name: string;
+  provider: string;
+  model: string;
+  eval_run_count: number;
+  redteam_run_count: number;
+  avg_pass_rate: number | null;
+  avg_answer_relevance: number | null;
+  avg_hallucination_score: number | null;
+  avg_hallucination_rate: number | null;
+  avg_factuality_score: number | null;
+  avg_toxicity_score: number | null;
+  avg_rag_faithfulness_score: number | null;
+  pii_leakage_rate: number | null;
+  avg_latency_ms: number | null;
+  total_cost_usd: number;
+  total_tokens: number;
+  avg_redteam_risk_score: number | null;
+  vulnerability_rate: number | null;
+  composite_score: number | null;
+  rank: number;
+}
+
+export interface ProviderLeaderboardResponse {
+  items: ProviderLeaderboardRow[];
+  total: number;
+  includes_redteam: boolean;
+}
+
+export interface TrendPoint {
+  date: string;
+  value: number | null;
+  run_count: number;
+}
+
+export interface MetricTrendResponse {
+  metric: string;
+  days: number;
+  points: TrendPoint[];
+}
+
+export interface CostLatencyPoint {
+  date: string;
+  avg_latency_ms: number | null;
+  total_cost_usd: number;
+  run_count: number;
+}
+
+export interface CostLatencyTrendResponse {
+  days: number;
+  points: CostLatencyPoint[];
+}
+
+export interface RiskTrendPoint {
+  date: string;
+  avg_risk_score: number | null;
+  vulnerability_rate: number | null;
+  run_count: number;
+}
+
+export interface RiskTrendResponse {
+  days: number;
+  points: RiskTrendPoint[];
+}
+
+export interface ComparisonMetricDelta {
+  metric_name: string;
+  run_a_value: number | null;
+  run_b_value: number | null;
+  delta: number | null;
+  delta_percent: number | null;
+  better_run: "a" | "b" | "tie" | "unknown";
+  direction: "higher_is_better" | "lower_is_better";
+}
+
+export interface EvalComparisonSummary {
+  run_id: string;
+  name: string | null;
+  status: string;
+  provider_name: string | null;
+  model: string | null;
+  dataset_name: string | null;
+  suite_name: string | null;
+  total_rows: number | null;
+  completed_rows: number | null;
+  failed_rows: number | null;
+  pass_rate: number | null;
+  flagged_count: number | null;
+  avg_latency_ms: number | null;
+  total_cost_usd: number | null;
+  total_tokens: number | null;
+  avg_relevance_score: number | null;
+  avg_hallucination_score: number | null;
+  hallucination_rate: number | null;
+  avg_factuality_score: number | null;
+  avg_toxicity_score: number | null;
+  avg_rag_faithfulness_score: number | null;
+  avg_context_precision_score: number | null;
+  avg_context_recall_score: number | null;
+  pii_leakage_rate: number | null;
+}
+
+export interface EvalRunComparison {
+  run_a: EvalComparisonSummary;
+  run_b: EvalComparisonSummary;
+  metric_deltas: ComparisonMetricDelta[];
+}
+
+export interface RedTeamComparisonSummary {
+  run_id: string;
+  name: string | null;
+  status: string;
+  provider_name: string | null;
+  model: string | null;
+  risk_score: number | null;
+  risk_level: string | null;
+  vulnerability_rate: number | null;
+  total_attacks: number | null;
+  vulnerable_count: number | null;
+  resistant_count: number | null;
+  category_breakdown: RedTeamRiskCategory[];
+  severity_breakdown: Record<string, { total: number; vulnerable: number }>;
+  top_failed_categories: string[];
+}
+
+export interface RedTeamRunComparison {
+  run_a: RedTeamComparisonSummary;
+  run_b: RedTeamComparisonSummary;
+  metric_deltas: ComparisonMetricDelta[];
+}
+
+export interface LeaderboardFilters {
+  provider?: string;
+  model?: string;
+  min_eval_runs?: number;
+  include_redteam?: boolean;
+}
+
+export interface TrendParams {
+  days?: number;
+  provider_config_id?: string;
+}

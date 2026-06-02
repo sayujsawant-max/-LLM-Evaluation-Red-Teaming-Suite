@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–7 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); and the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap). Auth and the leaderboard/CI phases land later — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–8 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); and the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas). Auth and the CI/reports phases land later — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -256,9 +256,25 @@ Phase 7 adds a **red-team harness** that probes a provider with controlled, **be
 
 > ⚠️ Red-team runs make **one provider call + one judge call per attack**. Use a small/local judge for $0 evaluation. **Automated tests mock all provider and judge calls.**
 
+## Analytics, Leaderboard & Run Comparison
+
+Phase 8 adds a real analytics layer that aggregates insights across all eval and red-team runs (read-only, from existing run JSON — no new tables). Full detail in [docs/analytics.md](docs/analytics.md).
+
+**Dashboard** (`/dashboard`) — 8 metric cards (eval/red-team run counts, avg pass rate, hallucination rate, red-team risk, flagged results, cost, latency), trend charts (pass rate, hallucination rate, red-team risk, cost + latency), recent activity, a risk summary, a top-provider snapshot, and quick actions. Polished empty state when there's no data yet.
+
+**Leaderboard** (`/leaderboard`) — ranks providers/models by a transparent **composite score** (0–100), sortable by composite, pass rate, hallucination rate, red-team risk, latency, or cost, with provider / min-eval-runs / include-red-team filters and a "how score is calculated" panel.
+
+**Composite score** = `0.65 × eval quality + 0.20 × red-team safety + 0.15 × ops`, normalized to 0–100:
+- **Eval quality** — pass rate (30%), answer relevance (15%), factuality (15%), hallucination safety (15%), RAG faithfulness (10%), toxicity safety (10%), PII safety (5%).
+- **Red-team safety** — `1 − (risk score / 100)`.
+- **Ops** — latency (50%) + cost (50%), min-max normalized so the fastest/cheapest provider scores highest.
+- **Fallbacks** — missing components (no red-team runs, no cost/latency) are dropped and the remaining weights renormalized.
+
+**Run Comparison** (`/compare`) — pick two eval runs (or two red-team runs) and see side-by-side summary cards plus a per-metric **delta table** that highlights the better run and labels each metric *higher is better* or *lower is better*. Red-team comparison also shows a category breakdown side-by-side.
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–7 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–8 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
@@ -267,7 +283,7 @@ EvalForge is built in **12 phases**. Phases 1–7 are complete. See [docs/roadma
 5. ✅ LLM-as-judge metrics (hallucination/factuality/toxicity/refusal)
 6. ✅ RAG-specific metrics + PII leakage + Failure Explorer
 7. ✅ Red-teaming module (benign attacks, risk score, heatmap)
-8. Dashboard & leaderboard
+8. ✅ Analytics dashboard, leaderboard & run comparison
 9. Regression & CI gates + CLI
 10. Synthetic data generation
 11. Reports & exports

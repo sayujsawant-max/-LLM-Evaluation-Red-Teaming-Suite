@@ -1,6 +1,6 @@
 # EvalForge AI — Roadmap
 
-EvalForge is delivered in **12 phases**. Phases 1–7 are complete.
+EvalForge is delivered in **12 phases**. Phases 1–8 are complete.
 
 | Phase | Title | Definition of Done |
 |---|---|---|
@@ -11,7 +11,7 @@ EvalForge is delivered in **12 phases**. Phases 1–7 are complete.
 | **5 ✅** | **LLM-as-judge metrics** | Hallucination, factuality, toxicity, refusal-correctness scored by a judge model with reasoning; mixable suites; flagged rows. |
 | **6 ✅** | **RAG-specific metrics** | RAG faithfulness working; PII leakage flags a test dataset; failure explorer + trace viewer complete. |
 | **7 ✅** | **Red-teaming module** | 24 built-in benign attacks; risk heatmap renders; severity gating; no harmful payloads in repo. |
-| 8 | Dashboard & leaderboard | Leaderboard ranks correctly; time-series charts populate; run comparison shows deltas. |
+| **8 ✅** | **Dashboard & leaderboard** | Leaderboard ranks by composite score; time-series charts populate; run comparison shows deltas. |
 | 9 | Regression & CI gates | `evalforge gate check` exits 1 on threshold breach; GitHub Actions posts a PR comment. |
 | 10 | Synthetic data generation | Generate 50 valid JSONL rows for a domain in <60s. |
 | 11 | Reports & exports | Downloadable PDF report with scorecard, failure list, and risk summary. |
@@ -156,3 +156,20 @@ EvalForge is delivered in **12 phases**. Phases 1–7 are complete.
 
 **Docs/fixtures/env**
 - New `docs/redteam-module.md`; expanded `redteam-safety.md`; README + architecture + roadmap updates; `fixtures/redteam/builtin_attacks.jsonl` (exported from the library) + `WARNING.md`; `.env.example` red-team flags.
+
+## Phase 8 — what shipped
+
+**Backend**
+- `app/services/analytics.py` (`AnalyticsService`) + `app/routers/analytics.py`: read-only aggregation from existing `eval_runs.aggregate_scores` / `redteam_runs.results_summary` (no new tables).
+- Endpoints: `/analytics/overview`, `/leaderboard`, `/trends`, `/cost-latency`, `/risk-trend`, `/compare/eval-runs`, `/compare/redteam-runs`.
+- Transparent **composite score** (0.65 eval quality + 0.20 red-team safety + 0.15 ops; missing components renormalized) ranks the leaderboard. Per-day trend grouping; eval/red-team run comparison with per-metric deltas + direction + better-run verdict.
+- 15 new tests (overview, leaderboard ranking + partial-data composite, trend grouping, unknown-metric error, comparisons, API) — 165 total green, no provider/judge/Redis.
+
+**Frontend**
+- Real analytics `/dashboard` (8 metric cards, pass/hallucination/risk trend charts + cost-latency chart, recent activity, risk summary, top-provider snapshot, quick actions, polished empty state).
+- `/leaderboard` (sortable composite-ranked table, provider/min-runs/include-redteam filters, "how score is calculated" panel).
+- `/compare` (Eval + Red-Team tabs, run selectors, side-by-side summaries, delta tables, red-team category breakdown). Sidebar gains **Compare**.
+- 11 analytics components (`components/analytics/`) + Recharts charts; API client methods + types.
+
+**Docs**
+- New `docs/analytics.md`; README + architecture + roadmap updates.
