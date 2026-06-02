@@ -51,14 +51,10 @@ async def test_root(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_placeholder_router(client: AsyncClient) -> None:
-    """Routers not yet implemented still return the standard placeholder envelope.
-
-    (Providers/datasets/eval-suites/eval-runs are real now; reports remains a stub.)
-    """
+async def test_reports_list_empty(client: AsyncClient) -> None:
+    """The reports router is real (Phase 11); an org with no reports lists empty."""
     resp = await client.get(f"{API}/reports")
     assert resp.status_code == 200
     body = resp.json()
     assert body["items"] == []
     assert body["total"] == 0
-    assert "message" in body

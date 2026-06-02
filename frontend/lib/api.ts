@@ -65,6 +65,14 @@ import type {
   SyntheticGenerationListResponse,
   SyntheticGenerationPreview,
   SyntheticGenerationSaveRequest,
+  ReportArtifact,
+  ReportCreateRequest,
+  ReportGenerateResponse,
+  ReportListFilters,
+  ReportListResponse,
+  ReportPreviewResponse,
+  ReportShareResponse,
+  SharedReportResponse,
 } from "@/types";
 
 const API_BASE =
@@ -360,6 +368,49 @@ export const api = {
     ),
   deleteSyntheticGeneration: (id: string) =>
     request<void>(`/synthetic/generations/${id}`, { method: "DELETE" }),
+
+  // ---- Reports & exports ----
+  listReports: (filters: ReportListFilters = {}) =>
+    request<ReportListResponse>(`/reports${qs(filters as Record<string, unknown>)}`),
+  previewReport: (payload: ReportCreateRequest) =>
+    request<ReportPreviewResponse>("/reports/preview", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  generateReport: (payload: ReportCreateRequest) =>
+    request<ReportGenerateResponse>("/reports", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getReport: (id: string) => request<ReportGenerateResponse>(`/reports/${id}`),
+  deleteReport: (id: string) => request<void>(`/reports/${id}`, { method: "DELETE" }),
+  shareReport: (id: string) =>
+    request<ReportShareResponse>(`/reports/${id}/share`, { method: "POST" }),
+  getSharedReport: (token: string) =>
+    request<SharedReportResponse>(`/reports/shared/${encodeURIComponent(token)}`),
+  // Direct download URLs (used by anchors / new-tab opens).
+  reportDownloadUrl: (id: string, format: string) =>
+    `${API_V1}/reports/${id}/download?format=${encodeURIComponent(format)}`,
+  sharedReportDownloadUrl: (token: string, format: string) =>
+    `${API_V1}/reports/shared/${encodeURIComponent(token)}/download?format=${encodeURIComponent(format)}`,
+  // Fetch a rendered report's text body (for the HTML preview iframe srcdoc).
+  fetchReportText: async (id: string, format: string): Promise<string> => {
+    const res = await fetch(api.reportDownloadUrl(id, format), { cache: "no-store" });
+    if (!res.ok)
+      throw new ApiRequestError(`Download failed (${res.status})`, res.status);
+    return res.text();
+  },
+  fetchSharedReportText: async (token: string, format: string): Promise<string> => {
+    const res = await fetch(api.sharedReportDownloadUrl(token, format), {
+      cache: "no-store",
+    });
+    if (!res.ok)
+      throw new ApiRequestError(`Download failed (${res.status})`, res.status);
+    return res.text();
+  },
+
+  getReportArtifact: (id: string): Promise<ReportArtifact> =>
+    request<ReportGenerateResponse>(`/reports/${id}`).then((r) => r.artifact),
 };
 
 export { API_BASE, API_V1 };

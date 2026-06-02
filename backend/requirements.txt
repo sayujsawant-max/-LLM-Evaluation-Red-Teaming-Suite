@@ -26,6 +26,9 @@ cryptography==44.0.0
 celery==5.4.0
 redis==5.2.1
 
+# --- Reports & exports (Phase 11). PDF rendering; degrades gracefully if absent. ---
+reportlab==4.2.5
+
 # --- Testing ---
 pytest==8.3.4
 pytest-asyncio==0.25.2

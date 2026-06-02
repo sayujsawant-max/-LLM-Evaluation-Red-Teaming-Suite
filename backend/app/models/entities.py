@@ -383,6 +383,41 @@ class SyntheticGeneration(UUIDMixin, TimestampMixin, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ReportArtifact(UUIDMixin, TimestampMixin, Base):
+    """A generated report (Phase 11).
+
+    Report bodies are NOT stored in the DB — only metadata, a small summary
+    snapshot, and the relative ``storage_paths`` of the rendered files (written
+    by the report storage service). Shareable reports carry a random,
+    unguessable ``share_token``.
+    """
+
+    __tablename__ = "report_artifacts"
+
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("organizations.id")
+    )
+    report_type: Mapped[str] = mapped_column(Text, nullable=False)
+    # eval_run | redteam_run | synthetic_generation | ci_gate | leaderboard
+    source_id: Mapped[uuid.UUID | None] = mapped_column(_uuid_col())
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    # {format: filename}, e.g. {"json": "report.json", "html": "report.html"}
+    formats: Mapped[dict] = mapped_column(JSONType, default=dict, server_default="{}")
+    summary: Mapped[dict] = mapped_column(JSONType, default=dict, server_default="{}")
+    storage_paths: Mapped[dict] = mapped_column(
+        JSONType, default=dict, server_default="{}"
+    )
+    is_shareable: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    share_token: Mapped[str | None] = mapped_column(Text, unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        _uuid_col(), ForeignKey("users.id")
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CIGate(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "ci_gates"
 

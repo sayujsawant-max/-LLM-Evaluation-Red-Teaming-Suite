@@ -159,3 +159,65 @@ def test_build_pr_comment_passed():
         }
     )
     assert "✅" in md
+
+
+# --------------------------------------------------------------------------- #
+# report generate / download
+# --------------------------------------------------------------------------- #
+def test_report_generate_success(monkeypatch):
+    _mock_request(
+        monkeypatch,
+        status=201,
+        json_body={
+            "artifact": {
+                "id": "rep-123",
+                "title": "Eval Run Report",
+                "report_type": "eval_run",
+                "formats": {"html": "r.html", "json": "r.json"},
+                "is_shareable": False,
+            },
+            "errors": {},
+            "message": "Report generated.",
+        },
+    )
+    result = runner.invoke(
+        app,
+        [
+            "report",
+            "generate",
+            "--type",
+            "eval_run",
+            "--source-id",
+            "run-1",
+            "--formats",
+            "html,json",
+        ],
+    )
+    assert result.exit_code == 0
+    assert "rep-123" in result.output
+
+
+def test_report_generate_unknown_type_exits_2(monkeypatch):
+    _mock_request(monkeypatch, status=201, json_body={})
+    result = runner.invoke(app, ["report", "generate", "--type", "bogus"])
+    assert result.exit_code == 2
+
+
+def test_report_download_writes_file(monkeypatch, tmp_path):
+    _mock_request(monkeypatch, status=200, json_body={"ok": True})
+    out = tmp_path / "report.html"
+    result = runner.invoke(
+        app,
+        [
+            "report",
+            "download",
+            "--report-id",
+            "rep-123",
+            "--format",
+            "html",
+            "--output",
+            str(out),
+        ],
+    )
+    assert result.exit_code == 0
+    assert out.exists()

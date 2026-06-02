@@ -53,6 +53,7 @@ from app.models import (  # noqa: E402
     RedteamAttack,
     RedteamResult,
     RedteamRun,
+    ReportArtifact,
     SyntheticGeneration,
 )
 
@@ -71,6 +72,7 @@ _TEST_TABLES = [
     Baseline.__table__,
     CIGate.__table__,
     SyntheticGeneration.__table__,
+    ReportArtifact.__table__,
 ]
 
 

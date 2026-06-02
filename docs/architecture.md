@@ -200,6 +200,28 @@ sanitized. Endpoints live under `/api/v1/synthetic`.
 4. `POST .../save` creates the synthetic dataset, which then appears in
    `/datasets` and can be used by the eval engine like any other dataset.
 
+### Reports & exports
+Phase 11 adds on-demand reports for eval runs, red-team runs, synthetic
+generations, CI gates, and the leaderboard. `ReportDataCollector`
+(`services/report_data.py`) builds one structured `report_data` shape from
+existing tables/services; pluggable renderers (`services/report_renderers/`)
+emit HTML/JSON/CSV/PDF/Markdown bytes; `report_storage` writes them to the local
+filesystem (traversal-guarded), and `ReportService` (`services/report_gen.py`)
+persists a `report_artifacts` row (metadata + summary + `storage_paths`, never
+the bodies). PDF rendering is optional — a missing engine raises
+`ReportRenderUnavailable` and is skipped without failing the other formats.
+Reports can be shared via a random, unguessable `share_token`. Output never
+exposes provider keys, raw filesystem paths, or unmasked PII; HTML is fully
+escaped. Endpoints live under `/api/v1/reports` (plus token-gated
+`/reports/shared/{token}`).
+
+**Request flow for a report**
+1. UI/CLI `POST /api/v1/reports` (or `/preview`) → collect data → render the
+   requested formats → save files → persist the artifact.
+2. `GET /reports/{id}/download?format=…` streams a stored file.
+3. `POST /reports/{id}/share` mints a token; `GET /reports/shared/{token}`
+   serves the report publicly (token-gated, shareable-only).
+
 ## Request flow for an eval run (target design)
 1. UI/CLI `POST /api/v1/eval-runs` → backend creates a run record and enqueues a
    Celery task.

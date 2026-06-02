@@ -1228,3 +1228,91 @@ export interface SyntheticGenerationListFilters {
   dataset_type?: string;
   domain?: string;
 }
+
+// ---- Reports & Exports (Phase 11) ----
+export const REPORT_TYPES = [
+  "eval_run",
+  "redteam_run",
+  "synthetic_generation",
+  "ci_gate",
+  "leaderboard",
+] as const;
+export type ReportType = (typeof REPORT_TYPES)[number];
+
+export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  eval_run: "Eval Run",
+  redteam_run: "Red-Team Run",
+  synthetic_generation: "Synthetic Generation",
+  ci_gate: "CI Gate",
+  leaderboard: "Leaderboard",
+};
+
+export const REPORT_FORMATS = ["html", "json", "csv", "pdf", "markdown"] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+export interface ReportArtifact {
+  id: string;
+  report_type: ReportType;
+  source_id: string | null;
+  title: string;
+  description: string | null;
+  formats: Record<string, string>;
+  summary: Record<string, unknown>;
+  is_shareable: boolean;
+  share_url: string | null;
+  created_at: string;
+  expires_at: string | null;
+}
+
+export interface ReportCreateRequest {
+  report_type: ReportType;
+  source_id?: string;
+  run_id?: string;
+  title?: string;
+  description?: string;
+  formats?: ReportFormat[];
+  include_raw_results?: boolean;
+  include_failures_only?: boolean;
+  is_shareable?: boolean;
+}
+
+export interface ReportPreviewResponse {
+  report_type: string;
+  source_id: string | null;
+  title: string;
+  summary: Record<string, unknown>;
+  sections: string[];
+  warnings: string[];
+  available_formats: string[];
+}
+
+export interface ReportGenerateResponse {
+  artifact: ReportArtifact;
+  errors: Record<string, string>;
+  message: string;
+}
+
+export interface ReportShareResponse {
+  artifact: ReportArtifact;
+  share_token: string;
+  share_url: string;
+  message: string;
+}
+
+export interface SharedReportResponse {
+  title: string;
+  report_type: string;
+  description: string | null;
+  summary: Record<string, unknown>;
+  available_formats: string[];
+  created_at: string;
+}
+
+export interface ReportListResponse {
+  items: ReportArtifact[];
+  total: number;
+}
+
+export interface ReportListFilters {
+  report_type?: string;
+}

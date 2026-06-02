@@ -208,3 +208,22 @@ EvalForge is delivered in **12 phases**. Phases 1–9 are complete.
 
 **Docs/fixtures/env**
 - New `docs/synthetic-generation.md`; README + architecture + roadmap updates; `fixtures/datasets/synthetic_generation_seed_examples.jsonl` (safe rag_qa/refusal_eval/finance_qa/customer_support_qa seeds); `.env.example` `SYNTHETIC_*` settings.
+
+## Phase 11 — what shipped
+
+**Backend**
+- `app/schemas/reports.py` (`ReportType`/`ReportFormat` enums + create/preview/generate/share/shared schemas) and `app/models/entities.py::ReportArtifact` (metadata + summary + `storage_paths` + random `share_token`; bodies never in DB). Migration `0005_report_artifacts`.
+- `app/services/report_data.py` (`ReportDataCollector`): one structured `report_data` shape (summary/meta/sections/csv) for eval runs, red-team runs, synthetic generations, CI gates (reusing `CIGateService`), and the leaderboard (reusing `AnalyticsService`). No secrets / no PII un-masking.
+- `app/services/report_renderers/` — `json` (safe UUID/datetime/Decimal), `csv` (one row per result/provider/violation; valid when empty), `html` (standalone, inline CSS, no scripts, fully escaped), `pdf` (ReportLab behind `ReportRenderUnavailable`), `markdown` (PR scorecard / summary). `base` holds the exception + content-type maps.
+- `app/services/report_storage.py` (traversal-guarded local FS under `reports/`, `secrets.token_urlsafe` share tokens) and `app/services/report_gen.py` (`ReportService`): preview/generate/list/get/delete/download/share/shared. A single failing format is recorded in `summary.errors` and never blocks the rest; all-fail → 400.
+- `app/routers/reports.py` replaces the placeholder: list/preview/generate/get/delete/download/share + token-gated `shared/{token}` (+ download), declared before `/{report_id}`. Existing eval/red-team JSON export endpoints untouched.
+- `reportlab` added to requirements; conftest `_TEST_TABLES` + models export include `ReportArtifact`. 32 new tests (renderers, collector, service, API) — **253 backend green**, no real PDF engine dependence (PDF path both real-rendered and mock-unavailable), no Redis/LLM/network. ruff + black clean.
+
+**CLI**
+- `evalforge report generate` (`--type/--source-id/--run-id/--formats/--title/--shareable/--include-raw/--failures-only`) and `report download` (`--report-id/--format/--output`); `report pr-comment` unchanged. Exit 0 success / 2 error; never prints secrets. 3 new CLI tests — **13 CLI green**.
+
+**Frontend**
+- Real `/reports` (generate dialog with preview, type/search filters, report cards), `/reports/[id]` (summary cards, downloads, sandboxed HTML preview iframe, share), and public `/reports/shared/[token]`. 8 components in `components/reports/`. API client methods + types. lint + tsc + build + prettier green.
+
+**Docs**
+- New `docs/reports.md`; README + architecture + roadmap updates.

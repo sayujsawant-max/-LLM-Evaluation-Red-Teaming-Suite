@@ -9,7 +9,7 @@
 
 EvalForge AI is a full-stack, open-source platform for **evaluating, benchmarking, and adversarially testing** large language model applications. Connect any LLM provider, build evaluation suites across 20+ metrics (hallucination, RAG faithfulness, toxicity, PII leakage, jailbreak resistance, and more), run asynchronous batched eval jobs against a red-teaming harness, and surface results as interactive scorecards, risk heatmaps, regression timelines, and CI/CD pass-fail gates.
 
-> ⚠️ **This repository is in active development.** Phases 1–10 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template); and **synthetic dataset generation** (LLM-generated, validated, deduplicated golden sets saved as `is_synthetic` datasets). Auth, reports, and final production polish land later — see the [Roadmap](docs/roadmap.md).
+> ⚠️ **This repository is in active development.** Phases 1–11 are complete: project scaffold, database schema, API skeleton, SaaS-style UI shell, Docker Compose, docs, tests; the **provider integration layer** (register/test/manage OpenAI, Anthropic, Gemini, Ollama, custom endpoints with encrypted key storage); **dataset management** (upload/validate/preview/version JSONL & CSV datasets); the **core eval engine** (Celery worker scoring latency, cost, answer relevance); **LLM-as-judge metrics** (hallucination, factuality, toxicity, refusal correctness); **RAG-specific metrics + PII leakage + Failure Explorer** (rag_faithfulness, context_precision, context_recall, rule-based PII detection); the **red-team module** (24 benign built-in attacks, server-side vulnerability judge, risk score, and risk heatmap); the **analytics dashboard, model leaderboard & run comparison** (composite scoring, trend charts, side-by-side deltas); and **regression gates + baselines + a CLI** (`evalforge gate check` with CI exit codes and a GitHub Actions template); and **synthetic dataset generation** (LLM-generated, validated, deduplicated golden sets saved as `is_synthetic` datasets). Auth, reports, and final production polish land later — see the [Roadmap](docs/roadmap.md).
 
 ---
 
@@ -310,9 +310,21 @@ Phase 10 lets you **generate evaluation datasets with an LLM**, preview/edit/val
 
 > ⚠️ A generation makes **one provider call** (no judge). **Automated tests mock all provider calls — no real API spend, no Redis required.**
 
+## Reports & Exports
+
+Phase 11 turns any run into a **professional, shareable report**. Full detail in [docs/reports.md](docs/reports.md).
+
+- **Report types** — Eval Run, Red-Team Run, Synthetic Generation, CI Gate (with pass/fail when given a completed run), and Leaderboard.
+- **Formats** — `html` (standalone, no scripts, fully escaped), `json`, `csv` (one row per result/provider/violation), `pdf` (ReportLab), and `markdown` (PR scorecard). A missing PDF engine is skipped gracefully — the other formats still generate.
+- **Workflow** — open **Reports** → **Generate Report**, pick a type + source, choose formats, optionally **Preview**, then generate. Open a report to see summary cards, downloads, and an embedded sandboxed HTML preview.
+- **Sharing** — enable a share link backed by an unguessable token; the public `/reports/shared/[token]` page renders the report with downloads. No provider keys, filesystem paths, or unmasked PII are ever exposed.
+- **CLI** — `evalforge report generate` / `report download`, plus the existing `report pr-comment` scorecard.
+
+> ⚠️ Reports read only existing stored data. **Automated tests don't require a real PDF engine, network, Redis, or LLM calls.**
+
 ## Roadmap
 
-EvalForge is built in **12 phases**. Phases 1–10 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
+EvalForge is built in **12 phases**. Phases 1–11 are complete. See [docs/roadmap.md](docs/roadmap.md) for the full plan.
 
 1. ✅ Project scaffolding
 2. ✅ Provider integration (litellm, encrypted keys)
@@ -324,7 +336,7 @@ EvalForge is built in **12 phases**. Phases 1–10 are complete. See [docs/roadm
 8. ✅ Analytics dashboard, leaderboard & run comparison
 9. ✅ Regression & CI gates + CLI (baselines, gate checks, GitHub Actions)
 10. ✅ Synthetic data generation (LLM-generated datasets; preview/edit/validate/save)
-11. Reports & exports
+11. ✅ Reports & exports (HTML/JSON/CSV/PDF/Markdown, shareable links, PR scorecards)
 12. Polish & production-readiness
 
 > The repo ships a `cli/` package (`pip install -e ./cli`) and a GitHub Actions template at `.github/workflows/llm-eval-gate.yml`.
