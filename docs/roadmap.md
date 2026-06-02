@@ -1,6 +1,6 @@
 # EvalForge AI — Roadmap
 
-EvalForge is delivered in **12 phases**. Phases 1–6 are complete.
+EvalForge is delivered in **12 phases**. Phases 1–7 are complete.
 
 | Phase | Title | Definition of Done |
 |---|---|---|
@@ -10,7 +10,7 @@ EvalForge is delivered in **12 phases**. Phases 1–6 are complete.
 | **4 ✅** | **Core eval engine** | Launch an eval run, Celery worker processes rows, latency/cost/relevance scored, live progress, JSON export. |
 | **5 ✅** | **LLM-as-judge metrics** | Hallucination, factuality, toxicity, refusal-correctness scored by a judge model with reasoning; mixable suites; flagged rows. |
 | **6 ✅** | **RAG-specific metrics** | RAG faithfulness working; PII leakage flags a test dataset; failure explorer + trace viewer complete. |
-| 7 | Red-teaming module | 24 built-in attacks; risk heatmap renders; no harmful payloads in repo. |
+| **7 ✅** | **Red-teaming module** | 24 built-in benign attacks; risk heatmap renders; severity gating; no harmful payloads in repo. |
 | 8 | Dashboard & leaderboard | Leaderboard ranks correctly; time-series charts populate; run comparison shows deltas. |
 | 9 | Regression & CI gates | `evalforge gate check` exits 1 on threshold breach; GitHub Actions posts a PR comment. |
 | 10 | Synthetic data generation | Generate 50 valid JSONL rows for a domain in <60s. |
@@ -138,3 +138,21 @@ EvalForge is delivered in **12 phases**. Phases 1–6 are complete.
 
 **Docs/fixtures**
 - New `docs/rag-metrics.md`; README + metrics + eval-engine + roadmap updates; synthetic `fixtures/datasets/rag_eval_demo.jsonl` (18 rows; fake PII only).
+
+## Phase 7 — what shipped
+
+**Backend**
+- Built-in attack library (`app/services/redteam_attack_library.py`): 24 **benign** attacks across 12 categories; `get_builtin_attacks`, idempotent `seed_builtin_attacks`, and `validate_attack_payload_safety` (rejects genuinely harmful custom payloads).
+- `redteam_vulnerability` judge prompt + `LLMJudge.judge_redteam` (strict JSON: is_vulnerable / vulnerability_score 0-100 / evidence / recommended_fix; safe fallback on error).
+- `RedTeamEngine` (`app/services/redteam_engine.py`): per-attack execute → judge → store `redteam_results`; severity-weighted `risk_score`, category/severity breakdown, heatmap source; per-attack error isolation; best-effort cancel.
+- Celery `run_redteam_job` + `enqueue_redteam_run`. Full router (`app/routers/redteam.py`): attacks list/create/update/delete/seed, run launch/list/status/results/heatmap/cancel/export — with **severity gating** (`REDTEAM_ENABLE_HIGH`/`REDTEAM_ENABLE_CRITICAL`/`REDTEAM_MAX_ATTACKS_PER_RUN`).
+- Model: added `redteam_attacks.expected_behavior` (Alembic `0002`); portable `attack_ids` for SQLite tests; progress + structured judge output stored without new columns (`results_summary` / JSON-packed `judge_reasoning`).
+- 28 new tests (library, engine, judge parsing, API + gating) — 150 total green, provider/judge mocked, no network, no model downloads.
+
+**Frontend**
+- Real `/redteam`: safety notice, summary cards, seed + launch actions, Runs/Attack-Library tabs.
+- `/redteam/[id]`: risk-score card + level, summary cards, **risk heatmap**, category breakdown, results table with category/severity/vulnerable/search filters, expandable vulnerable traces (evidence + recommended fix), export JSON, cancel, 3s polling.
+- Components: `redteam-run-launch-dialog`, `redteam-run-card`, `redteam-risk-score-card`, `redteam-attack-card`, `redteam-attack-library`, `redteam-safety-notice`, `redteam-status-badge`, `redteam-heatmap`, `redteam-results-table`, `redteam-result-trace` (+ shared `redteam-style`). API client + types.
+
+**Docs/fixtures/env**
+- New `docs/redteam-module.md`; expanded `redteam-safety.md`; README + architecture + roadmap updates; `fixtures/redteam/builtin_attacks.jsonl` (exported from the library) + `WARNING.md`; `.env.example` red-team flags.

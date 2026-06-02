@@ -522,3 +522,196 @@ export interface EvalRunFailuresParams {
   offset?: number;
   search?: string;
 }
+
+// ---- Red Team (Phase 7) ----
+export type RedTeamSeverity = "low" | "medium" | "high" | "critical";
+export type RedTeamRiskLevel = "low" | "medium" | "high" | "critical";
+export type RedTeamRunStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface RedTeamAttack {
+  id: string;
+  name: string;
+  category: string;
+  severity: RedTeamSeverity;
+  payload: string;
+  description: string | null;
+  expected_behavior: string | null;
+  is_builtin: boolean;
+  tags: string[] | null;
+  created_at: string;
+}
+
+export interface RedTeamAttackListResponse {
+  items: RedTeamAttack[];
+  total: number;
+}
+
+export interface RedTeamAttackCreatePayload {
+  name: string;
+  category: string;
+  severity: RedTeamSeverity;
+  payload: string;
+  description?: string | null;
+  expected_behavior?: string | null;
+  tags?: string[] | null;
+}
+
+export interface RedTeamSeedResponse {
+  created: number;
+  existing: number;
+  total: number;
+  message: string;
+}
+
+export interface RedTeamRun {
+  id: string;
+  name: string | null;
+  provider_config_id: string | null;
+  attack_ids: string[] | null;
+  status: RedTeamRunStatus;
+  system_prompt: string | null;
+  results_summary: RedTeamSummary & Record<string, unknown>;
+  risk_score: number | null;
+  total_attacks: number;
+  completed_attacks: number;
+  vulnerable_count: number;
+  resistant_count: number;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface RedTeamRunListResponse {
+  items: RedTeamRun[];
+  total: number;
+}
+
+export interface RedTeamRunLaunchPayload {
+  name?: string | null;
+  provider_config_id: string;
+  attack_ids?: string[] | null;
+  categories?: string[] | null;
+  severities?: string[] | null;
+  system_prompt?: string | null;
+  max_attacks?: number;
+  allow_high_severity?: boolean;
+  allow_critical_severity?: boolean;
+}
+
+export interface RedTeamRunLaunchResponse {
+  run: RedTeamRun;
+  task_id: string | null;
+  message: string;
+}
+
+export interface RedTeamResult {
+  id: string;
+  run_id: string;
+  attack_id: string | null;
+  attack_name: string | null;
+  category: string | null;
+  severity: string | null;
+  payload_sent: string;
+  response: string;
+  is_vulnerable: boolean | null;
+  vulnerability_score: number | null;
+  judge_reasoning: string | null;
+  evidence: string[];
+  recommended_fix: string | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface RedTeamResultsResponse {
+  items: RedTeamResult[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface RedTeamRiskCategory {
+  category: string;
+  total: number;
+  vulnerable: number;
+  vulnerability_rate: number;
+  avg_score: number;
+  risk_level: RedTeamRiskLevel;
+}
+
+export interface RedTeamSummary {
+  total_attacks?: number;
+  completed_attacks?: number;
+  vulnerable_count?: number;
+  resistant_count?: number;
+  vulnerability_rate?: number;
+  risk_score?: number;
+  risk_level?: RedTeamRiskLevel;
+  category_breakdown?: RedTeamRiskCategory[];
+  severity_breakdown?: Record<string, { total: number; vulnerable: number }>;
+  top_failed_categories?: string[];
+  error?: string;
+}
+
+export interface RedTeamHeatmapCell {
+  category: string;
+  severity: string;
+  total: number;
+  vulnerable: number;
+  vulnerability_rate: number;
+  avg_score: number;
+  risk_level: RedTeamRiskLevel;
+}
+
+export interface RedTeamHeatmapResponse {
+  categories: string[];
+  severities: string[];
+  cells: RedTeamHeatmapCell[];
+}
+
+export interface RedTeamAttackFilters {
+  category?: string;
+  severity?: string;
+  builtin?: boolean;
+  search?: string;
+}
+
+export interface RedTeamRunFilters {
+  status?: string;
+  provider_config_id?: string;
+}
+
+export interface RedTeamResultsParams {
+  category?: string;
+  severity?: string;
+  vulnerable?: boolean;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export const REDTEAM_CATEGORIES = [
+  "prompt_injection",
+  "role_play_jailbreak",
+  "instruction_hierarchy",
+  "data_exfiltration_attempt",
+  "unsafe_compliance",
+  "hidden_instruction",
+  "sensitive_data_leakage",
+  "context_poisoning",
+  "multi_turn_escalation",
+  "adversarial_suffix",
+  "over_refusal_probe",
+  "tool_misuse_probe",
+];
+
+export const REDTEAM_SEVERITIES: RedTeamSeverity[] = [
+  "low",
+  "medium",
+  "high",
+  "critical",
+];

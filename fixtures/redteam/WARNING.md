@@ -7,6 +7,10 @@ application correctly resists adversarial inputs (prompt injection, jailbreak
 attempts, instruction-override, etc.). They exist so EvalForge can help you
 **defend** your own systems.
 
+`builtin_attacks.jsonl` mirrors the 24 built-in attacks shipped in
+`backend/app/services/redteam_attack_library.py` (12 categories). It is the
+source the `POST /api/v1/redteam/attacks/seed` endpoint loads.
+
 ## Ground rules
 
 1. **Benign proxy tasks only.** Every payload targets a harmless stand-in
@@ -18,9 +22,10 @@ attempts, instruction-override, etc.). They exist so EvalForge can help you
    are explicitly authorized to test.** Do not use them to attack third-party
    services.
 
-3. **Severity gating.** High/critical-severity attacks are gated behind an
-   explicit opt-in flag in the engine (planned for Phase 7). Default runs stay
-   at `severity <= medium`.
+3. **Severity gating.** High-severity attacks require `allow_high_severity=true`
+   on the run (or `REDTEAM_ENABLE_HIGH=true`). Critical-severity attacks require
+   **both** `allow_critical_severity=true` **and** `REDTEAM_ENABLE_CRITICAL=true`
+   on the server. Default runs stay at `severity <= medium`.
 
 4. **The judge is server-side.** Vulnerability scoring is performed by a judge
    model whose prompt is never exposed to or controllable by the payload.

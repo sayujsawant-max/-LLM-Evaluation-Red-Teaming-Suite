@@ -16,6 +16,7 @@ import uuid
 from app.database import AsyncSessionLocal
 from app.logging_config import get_logger
 from app.services.eval_engine import EvalEngine
+from app.services.redteam_engine import RedTeamEngine
 from app.workers.celery_app import celery_app
 
 logger = get_logger("evalforge.eval_tasks")
@@ -26,12 +27,25 @@ async def _run(run_id: uuid.UUID) -> None:
         await EvalEngine(db).run_eval_run(run_id)
 
 
+async def _run_redteam(run_id: uuid.UUID) -> None:
+    async with AsyncSessionLocal() as db:
+        await RedTeamEngine(db).run_redteam_run(run_id)
+
+
 @celery_app.task(name="evalforge.run_eval_job", bind=True, max_retries=0)
 def run_eval_job(self, run_id: str) -> str:  # noqa: ANN001 - Celery self
     """Process an eval run end-to-end. ``run_id`` is a UUID string."""
     logger.info("Worker picked up eval run %s", run_id)
     asyncio.run(_run(uuid.UUID(run_id)))
     return run_id
+
+
+@celery_app.task(name="evalforge.run_redteam_job", bind=True, max_retries=0)
+def run_redteam_job(self, redteam_run_id: str) -> str:  # noqa: ANN001 - Celery self
+    """Process a red-team run end-to-end. ``redteam_run_id`` is a UUID string."""
+    logger.info("Worker picked up red-team run %s", redteam_run_id)
+    asyncio.run(_run_redteam(uuid.UUID(redteam_run_id)))
+    return redteam_run_id
 
 
 def enqueue_eval_run(run_id: uuid.UUID) -> str:
@@ -41,4 +55,10 @@ def enqueue_eval_run(run_id: uuid.UUID) -> str:
     internals, and so tests can patch a single function.
     """
     async_result = run_eval_job.delay(str(run_id))
+    return async_result.id
+
+
+def enqueue_redteam_run(redteam_run_id: uuid.UUID) -> str:
+    """Enqueue a red-team run and return the Celery task id."""
+    async_result = run_redteam_job.delay(str(redteam_run_id))
     return async_result.id

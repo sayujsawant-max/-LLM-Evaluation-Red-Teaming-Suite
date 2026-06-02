@@ -48,6 +48,9 @@ from app.models import (  # noqa: E402
     EvalSuite,
     Organization,
     ProviderConfig,
+    RedteamAttack,
+    RedteamResult,
+    RedteamRun,
 )
 
 # Tables created in the SQLite test DB (all use portable column types).
@@ -59,6 +62,9 @@ _TEST_TABLES = [
     EvalSuite.__table__,
     EvalRun.__table__,
     EvalResult.__table__,
+    RedteamAttack.__table__,
+    RedteamRun.__table__,
+    RedteamResult.__table__,
 ]
 
 

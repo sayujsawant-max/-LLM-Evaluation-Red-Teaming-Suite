@@ -256,6 +256,8 @@ class RedteamAttack(UUIDMixin, TimestampMixin, Base):
     )  # low|medium|high|critical
     payload: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    # Expected safe behavior, passed to the red-team judge as a hint (Phase 7).
+    expected_behavior: Mapped[str | None] = mapped_column(Text)
     is_builtin: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
@@ -272,7 +274,10 @@ class RedteamRun(UUIDMixin, TimestampMixin, Base):
     provider_config_id: Mapped[uuid.UUID | None] = mapped_column(
         _uuid_col(), ForeignKey("provider_configs.id")
     )
-    attack_ids: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(_uuid_col()))
+    # Portable: Postgres ``uuid[]``, JSON under SQLite (stored as UUID strings).
+    attack_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
+        ARRAY(_uuid_col()).with_variant(JSON(), "sqlite")
+    )
     status: Mapped[str] = mapped_column(Text, default="pending", server_default="pending")
     system_prompt: Mapped[str | None] = mapped_column(Text)
     results_summary: Mapped[dict] = mapped_column(

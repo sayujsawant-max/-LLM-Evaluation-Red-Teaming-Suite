@@ -46,8 +46,8 @@ empty states for every section. A thin API client (`lib/api.ts`) reads
 - **Logging** (`app/logging_config.py`) — one-line JSON logs.
 - **Routers** — health (live) plus placeholder list endpoints for providers,
   datasets, eval-suites, eval-runs, redteam, reports.
-- **Services** — `llm_client`, `eval_engine`, `redteam_engine` interface stubs
-  (no network calls in Phase 1).
+- **Services** — `llm_client`, `eval_engine`, and `redteam_engine` (all
+  implemented), plus the judge subsystem and metric/attack libraries.
 
 ### Dataset management _(Phase 3 — implemented)_
 `routers/datasets.py` provides upload, validate, list, detail, paginated rows,
@@ -101,6 +101,25 @@ in-process — it only enqueues via `enqueue_eval_run` (mocked in tests).
    per-row provider error is recorded as a failed row without crashing the run.
 4. The UI polls `GET /api/v1/eval-runs/{id}` (and `/results`) every few seconds
    while the run is active. See [eval-engine.md](eval-engine.md).
+
+### Red-team engine _(Phase 7 — implemented)_
+The same Celery worker runs `evalforge.run_redteam_job`, which drives
+`RedTeamEngine.run_redteam_run`. It reuses `LLMClient` (model under test) and
+`LLMJudge.judge_redteam` (server-side vulnerability rubric).
+
+**Red-team run flow:**
+1. `POST /api/v1/redteam/runs` validates the provider, resolves the selected
+   attacks, applies **severity gating** (high/critical require opt-in + server
+   flags), creates a `pending` run with `attack_ids`, and enqueues the task.
+2. The worker marks the run `running` and, for each attack, sends the benign
+   payload to the provider, judges the response (`is_vulnerable`,
+   `vulnerability_score` 0-100, evidence, recommended fix), and stores a
+   `redteam_results` row — checkpointing progress into `results_summary`.
+3. On completion it computes a severity-weighted `risk_score`, a category/severity
+   breakdown, and a heatmap source, then marks the run `completed`. One attack
+   failure never crashes the run; provider/judge errors are sanitized.
+4. The UI polls status/results/heatmap while active. See
+   [redteam-module.md](redteam-module.md) and [redteam-safety.md](redteam-safety.md).
 
 ### LLM provider adapters _(Phase 2 — implemented)_
 `services/llm_client.py` wraps [`litellm`](https://github.com/BerriAI/litellm) so a

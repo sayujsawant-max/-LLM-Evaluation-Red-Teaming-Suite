@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     EVAL_MAX_RETRIES: int = 2
     EVAL_PROVIDER_TIMEOUT_SECONDS: int = 60
 
+    # --- Red-team module (Phase 7). Benign payloads only; severity gating. ---
+    # high/critical attacks never run unless these are explicitly enabled AND the
+    # launch request opts in (allow_high_severity / allow_critical_severity).
+    REDTEAM_ENABLE_HIGH: bool = False
+    REDTEAM_ENABLE_CRITICAL: bool = False
+    REDTEAM_MAX_ATTACKS_PER_RUN: int = 50
+
     # --- CORS ---
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

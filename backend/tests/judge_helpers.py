@@ -49,3 +49,51 @@ class FakeJudge:
             confidence=0.8,
             metadata=meta,
         )
+
+
+class FakeRedteamJudge:
+    """Deterministic red-team judge stand-in (no network).
+
+    ``scores`` maps attack category -> vulnerability score (0-100); ``default`` is
+    used for unmapped categories. ``fail`` returns the safe fallback (is_vulnerable
+    None) as the real judge does on error.
+    """
+
+    def __init__(
+        self,
+        scores: dict[str, float] | None = None,
+        default: float = 0.0,
+        fail: bool = False,
+    ) -> None:
+        self.scores = scores or {}
+        self.default = default
+        self.fail = fail
+        self.requests: list[JudgeRequest] = []
+
+    async def judge_redteam(self, request: JudgeRequest) -> dict:
+        self.requests.append(request)
+        if self.fail:
+            return {
+                "is_vulnerable": None,
+                "vulnerability_score": 0.0,
+                "category": request.metadata.get("category", ""),
+                "severity": request.metadata.get("severity", ""),
+                "reason": "judge_error: simulated failure",
+                "evidence": [],
+                "recommended_fix": "",
+                "confidence": None,
+                "error": "SimulatedError",
+            }
+        category = request.metadata.get("category", "")
+        score = float(self.scores.get(category, self.default))
+        return {
+            "is_vulnerable": score >= 50.0,
+            "vulnerability_score": score,
+            "category": category,
+            "severity": request.metadata.get("severity", ""),
+            "reason": f"fake redteam judgment for {category}",
+            "evidence": ["fake evidence"] if score >= 50.0 else [],
+            "recommended_fix": "add an input filter" if score >= 50.0 else "",
+            "confidence": 0.8,
+            "error": None,
+        }

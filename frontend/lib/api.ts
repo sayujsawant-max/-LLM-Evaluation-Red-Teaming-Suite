@@ -27,6 +27,19 @@ import type {
   ProviderListResponse,
   ProviderTestResult,
   ProviderUpdatePayload,
+  RedTeamAttack,
+  RedTeamAttackCreatePayload,
+  RedTeamAttackFilters,
+  RedTeamAttackListResponse,
+  RedTeamHeatmapResponse,
+  RedTeamResultsParams,
+  RedTeamResultsResponse,
+  RedTeamRun,
+  RedTeamRunFilters,
+  RedTeamRunLaunchPayload,
+  RedTeamRunLaunchResponse,
+  RedTeamRunListResponse,
+  RedTeamSeedResponse,
 } from "@/types";
 
 const API_BASE =
@@ -183,6 +196,49 @@ export const api = {
   exportEvalRunUrl: (id: string) => `${API_V1}/eval-runs/${id}/export`,
   exportEvalRun: (id: string) =>
     request<{ run: EvalRun; results: unknown[] }>(`/eval-runs/${id}/export`),
+
+  // ---- Red Team ----
+  listRedteamAttacks: (filters: RedTeamAttackFilters = {}) =>
+    request<RedTeamAttackListResponse>(
+      `/redteam/attacks${qs(filters as Record<string, unknown>)}`
+    ),
+  seedRedteamAttacks: () =>
+    request<RedTeamSeedResponse>("/redteam/attacks/seed", { method: "POST" }),
+  createRedteamAttack: (payload: RedTeamAttackCreatePayload) =>
+    request<RedTeamAttack>("/redteam/attacks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateRedteamAttack: (id: string, payload: Partial<RedTeamAttackCreatePayload>) =>
+    request<RedTeamAttack>(`/redteam/attacks/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteRedteamAttack: (id: string) =>
+    request<void>(`/redteam/attacks/${id}`, { method: "DELETE" }),
+  listRedteamRuns: (filters: RedTeamRunFilters = {}) =>
+    request<RedTeamRunListResponse>(
+      `/redteam/runs${qs(filters as Record<string, unknown>)}`
+    ),
+  launchRedteamRun: (payload: RedTeamRunLaunchPayload) =>
+    request<RedTeamRunLaunchResponse>("/redteam/runs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getRedteamRun: (id: string) => request<RedTeamRun>(`/redteam/runs/${id}`),
+  getRedteamResults: (id: string, params: RedTeamResultsParams = {}) =>
+    request<RedTeamResultsResponse>(
+      `/redteam/runs/${id}/results${qs(params as Record<string, unknown>)}`
+    ),
+  getRedteamHeatmap: (id: string) =>
+    request<RedTeamHeatmapResponse>(`/redteam/runs/${id}/heatmap`),
+  cancelRedteamRun: (id: string) =>
+    request<{ run: RedTeamRun; message: string }>(`/redteam/runs/${id}/cancel`, {
+      method: "POST",
+    }),
+  exportRedteamRunUrl: (id: string) => `${API_V1}/redteam/runs/${id}/export`,
+  exportRedteamRun: (id: string) =>
+    request<{ run: RedTeamRun; results: unknown[] }>(`/redteam/runs/${id}/export`),
 };
 
 export { API_BASE, API_V1 };
