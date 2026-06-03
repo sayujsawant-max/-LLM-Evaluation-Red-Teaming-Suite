@@ -37,6 +37,54 @@ jobs:
       - name: Pytest
         run: pytest
 
+  migrations:
+    name: Migrations — apply to real Postgres
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: evalforge
+          POSTGRES_USER: evalforge
+          POSTGRES_PASSWORD: evalforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U evalforge"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The app uses asyncpg at runtime; alembic env.py rewrites this to psycopg2.
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@localhost:5432/evalforge
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt psycopg2-binary
+
+      - name: Apply migrations to Postgres
+        run: alembic upgrade head
+
+      - name: Migration <-> model drift guard (hard gate)
+        run: pytest tests/test_migration_drift.py -q
+
+      - name: Autogenerate diff (informational)
+        continue-on-error: true
+        run: alembic check
+
   frontend:
     name: Frontend — lint & build
     runs-on: ubuntu-latest

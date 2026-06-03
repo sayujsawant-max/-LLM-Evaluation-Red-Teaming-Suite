@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     # --- Encryption (provider API keys at rest) ---
     ENCRYPTION_KEY: str = "change-me"
 
+    # --- Provider endpoint SSRF guard ---
+    # User-supplied custom/Ollama endpoint URLs are passed to litellm as api_base.
+    # In production set ALLOW_PRIVATE=false to block requests that resolve to
+    # private/loopback/link-local addresses (SSRF to internal services). Dev keeps
+    # it true so a local Ollama (127.0.0.1:11434) still works. If an allowlist is
+    # set, ONLY those hosts are permitted (most restrictive; overrides allow_private).
+    PROVIDER_ENDPOINT_ALLOW_PRIVATE: bool = True
+    PROVIDER_ENDPOINT_ALLOWLIST: list[str] = []
+
     # --- LLM-as-judge model (Phase 5). Separate from the evaluated provider. ---
     JUDGE_PROVIDER: str = "openai"  # openai | anthropic | gemini | ollama | custom
     JUDGE_MODEL: str = "gpt-4o-mini"
@@ -105,10 +114,15 @@ class Settings(BaseSettings):
     JUDGE_TEMPERATURE: float = 0.0
     JUDGE_TIMEOUT_SECONDS: int = 60
     JUDGE_MAX_RETRIES: int = 2
+    # Self-consistency: sample the judge N times and aggregate (median score +
+    # variance) to damp single-call noise. 1 = original single-call behavior (no
+    # extra cost). When >1, samples are drawn at a small nonzero temperature.
+    JUDGE_SELF_CONSISTENCY_SAMPLES: int = 1
+    JUDGE_SELF_CONSISTENCY_TEMPERATURE: float = 0.3
 
-    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @field_validator("BACKEND_CORS_ORIGINS", "PROVIDER_ENDPOINT_ALLOWLIST", mode="before")
     @classmethod
-    def _split_cors(cls, value: object) -> object:
+    def _split_csv(cls, value: object) -> object:
         """Allow a comma-separated string in the env var as well as a list."""
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]

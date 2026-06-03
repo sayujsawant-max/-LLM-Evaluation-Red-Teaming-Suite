@@ -10,6 +10,10 @@ live pricing (e.g. from litellm's cost map) in a later phase.
 
 from __future__ import annotations
 
+# The month these prices were last verified. Surface this in the UI / reports so
+# cost figures are read as "approximate, as of <date>" rather than authoritative.
+PRICING_AS_OF = "2025-10"
+
 # (input_per_1k, output_per_1k) in USD. Keys are matched against the model name.
 # Ordered conceptually most-specific first; matching sorts by key length.
 PRICING_PER_1K: dict[str, tuple[float, float]] = {

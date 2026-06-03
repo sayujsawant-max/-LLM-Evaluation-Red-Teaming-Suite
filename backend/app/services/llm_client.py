@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.config import settings
+from app.services.url_safety import validate_provider_endpoint
 
 logger = logging.getLogger("evalforge.llm_client")
 
@@ -197,6 +198,7 @@ class LLMClient:
 
         start = time.perf_counter()
         try:
+            validate_provider_endpoint(endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - we sanitize and report all failures
             latency_ms = int((time.perf_counter() - start) * 1000)
@@ -269,6 +271,7 @@ class LLMClient:
 
         start = time.perf_counter()
         try:
+            validate_provider_endpoint(endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - sanitize + report all failures
             return LLMCompletionResult(

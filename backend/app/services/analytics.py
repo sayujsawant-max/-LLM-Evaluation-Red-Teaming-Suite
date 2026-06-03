@@ -33,6 +33,7 @@ from app.schemas.analytics import (
     EvalComparisonSummary,
     EvalRunComparisonResponse,
     MetricTrendResponse,
+    PassRateSignificance,
     ProviderLeaderboardResponse,
     ProviderLeaderboardRow,
     RecentActivityItem,
@@ -720,7 +721,12 @@ class AnalyticsService:
             _delta(name, _f(getattr(a, name)), _f(getattr(b, name)), "lower_is_better")
             for name in lower
         ]
-        return EvalRunComparisonResponse(run_a=a, run_b=b, metric_deltas=deltas)
+        return EvalRunComparisonResponse(
+            run_a=a,
+            run_b=b,
+            metric_deltas=deltas,
+            pass_rate_significance=_pass_rate_significance(a, b),
+        )
 
     async def _redteam_summary(self, run: RedteamRun) -> RedTeamComparisonSummary:
         s = run.results_summary or {}
@@ -797,3 +803,25 @@ def _delta(
         better_run=better,
         direction=direction,
     )
+
+
+def _pass_rate_significance(
+    a: EvalComparisonSummary, b: EvalComparisonSummary
+) -> PassRateSignificance | None:
+    """Two-proportion significance test on pass-rate, reconstructed from counts."""
+    from app.services.significance import two_proportion_test
+
+    if (
+        a.pass_rate is None
+        or b.pass_rate is None
+        or not a.completed_rows
+        or not b.completed_rows
+    ):
+        return None
+    n_a, n_b = a.completed_rows, b.completed_rows
+    passes_a = round(a.pass_rate * n_a)
+    passes_b = round(b.pass_rate * n_b)
+    result = two_proportion_test(passes_a, n_a, passes_b, n_b)
+    if result is None:
+        return None
+    return PassRateSignificance(**result.as_dict())

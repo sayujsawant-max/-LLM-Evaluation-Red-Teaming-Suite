@@ -24,6 +24,7 @@ from app.models import (
     RedteamRun,
     ReportArtifact,
 )
+from app.services import cost_calculator
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -100,6 +101,8 @@ async def system_status(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
         "reportlab_available": _reportlab_available(),
         "celery_configured": bool(settings.REDIS_URL),
         "rate_limit_enabled": settings.RATE_LIMIT_ENABLED,
+        "rate_limit_backend": settings.RATE_LIMIT_BACKEND,
+        "pricing_as_of": cost_calculator.PRICING_AS_OF,
         "modules": ENABLED_MODULES,
     }
 

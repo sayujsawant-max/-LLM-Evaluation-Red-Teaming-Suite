@@ -187,10 +187,27 @@ class EvalComparisonSummary(BaseModel):
     pii_leakage_rate: float | None = None
 
 
+class PassRateSignificance(BaseModel):
+    """Two-proportion significance test on the pass-rate of two eval runs."""
+
+    rate_a: float
+    rate_b: float
+    diff: float
+    ci_a: list[float] = Field(default_factory=list)  # [low, high]
+    ci_b: list[float] = Field(default_factory=list)
+    z: float
+    p_value: float
+    significant: bool  # at alpha = 0.05, two-sided
+    n_a: int
+    n_b: int
+
+
 class EvalRunComparisonResponse(BaseModel):
     run_a: EvalComparisonSummary
     run_b: EvalComparisonSummary
     metric_deltas: list[ComparisonMetricDelta] = Field(default_factory=list)
+    # Significance test on pass-rate; None when row counts are unavailable.
+    pass_rate_significance: PassRateSignificance | None = None
 
 
 class RedTeamComparisonSummary(BaseModel):

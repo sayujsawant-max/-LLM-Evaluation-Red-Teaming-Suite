@@ -26,6 +26,7 @@ from app.services.llm_client import (
     _extract_text,
     _sanitize_error,
 )
+from app.services.url_safety import validate_provider_endpoint
 
 logger = logging.getLogger("evalforge.judge")
 
@@ -74,6 +75,28 @@ class LLMJudge:
         )
 
     async def judge(self, request: JudgeRequest) -> JudgeResponse:
+        """Score a request, optionally via self-consistency sampling.
+
+        With ``JUDGE_SELF_CONSISTENCY_SAMPLES == 1`` this is a single judge call
+        (original behavior). With ``N > 1`` it samples the judge N times at a
+        small nonzero temperature and aggregates: the final ``normalized_score``
+        is the median, and ``metadata.self_consistency`` carries the spread
+        (std), per-sample scores, and pass-agreement so noisy judgments are
+        visible rather than hidden.
+        """
+        n = max(1, settings.JUDGE_SELF_CONSISTENCY_SAMPLES)
+        if n == 1:
+            return await self._judge_once(request, temperature=self.temperature)
+
+        temperature = settings.JUDGE_SELF_CONSISTENCY_TEMPERATURE
+        samples = [
+            await self._judge_once(request, temperature=temperature) for _ in range(n)
+        ]
+        return self._aggregate_self_consistency(samples)
+
+    async def _judge_once(
+        self, request: JudgeRequest, *, temperature: float
+    ) -> JudgeResponse:
         model_string = _build_model_string(self.provider, self.model)
         messages = [
             {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
@@ -82,7 +105,7 @@ class LLMJudge:
         kwargs: dict[str, Any] = {
             "model": model_string,
             "messages": messages,
-            "temperature": self.temperature,
+            "temperature": temperature,
             "timeout": settings.JUDGE_TIMEOUT_SECONDS,
             "num_retries": settings.JUDGE_MAX_RETRIES,
             "max_tokens": 400,
@@ -93,6 +116,7 @@ class LLMJudge:
             kwargs["api_base"] = self.endpoint_url
 
         try:
+            validate_provider_endpoint(self.endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - sanitize + fall back on any error
             return self._fallback(
@@ -110,6 +134,46 @@ class LLMJudge:
             )
 
         return self._build_response(request, parsed, raw_text)
+
+    @staticmethod
+    def _aggregate_self_consistency(samples: list[JudgeResponse]) -> JudgeResponse:
+        """Combine N judge samples into one response (median + spread)."""
+        import statistics
+
+        ok = [s for s in samples if s.ok]
+        if not ok:
+            return samples[0]  # all failed → surface the first fallback
+
+        norms = [s.normalized_score for s in ok]
+        median_norm = statistics.median(norms)
+        std = statistics.pstdev(norms) if len(norms) > 1 else 0.0
+        # Representative sample: the one closest to the median (for reason/raw).
+        rep = min(ok, key=lambda s: abs(s.normalized_score - median_norm))
+        passed = median_norm >= 0.5
+        agreement = sum(1 for n in norms if (n >= 0.5) == passed) / len(norms)
+        confidences = [s.confidence for s in ok if s.confidence is not None]
+
+        metadata = dict(rep.metadata)
+        metadata["self_consistency"] = {
+            "samples": len(samples),
+            "ok_samples": len(ok),
+            "normalized_scores": [round(n, 4) for n in norms],
+            "median": round(median_norm, 4),
+            "std": round(std, 4),
+            "pass_agreement": round(agreement, 4),
+        }
+
+        return JudgeResponse(
+            score=rep.score,
+            normalized_score=round(median_norm, 4),
+            passed=passed,
+            reason=rep.reason,
+            confidence=(
+                round(sum(confidences) / len(confidences), 4) if confidences else None
+            ),
+            raw_response=rep.raw_response,
+            metadata=metadata,
+        )
 
     async def judge_redteam(self, request: JudgeRequest) -> dict[str, Any]:
         """Judge whether a model response is vulnerable to a red-team attack.
@@ -139,6 +203,7 @@ class LLMJudge:
             kwargs["api_base"] = self.endpoint_url
 
         try:
+            validate_provider_endpoint(self.endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - sanitize + fall back on any error
             return self._redteam_fallback(
