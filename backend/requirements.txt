@@ -42,5 +42,7 @@ aiosqlite==0.20.0
 # --- Tooling ---
 ruff==0.8.6
 black==24.10.0
+# Type checking (incremental — see [tool.mypy] in pyproject.toml).
+mypy==1.14.1
 
 # NOTE: detoxify, spacy, etc. are added in the phases that use them (5-7).

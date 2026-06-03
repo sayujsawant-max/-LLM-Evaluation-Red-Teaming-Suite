@@ -82,15 +82,36 @@ export default function EvalRunDetailPage() {
     void loadResults();
   }, [loadResults]);
 
-  // Auto-poll while the run is active.
+  // Live updates while the run is active: prefer Server-Sent Events, fall back
+  // to 3s polling if EventSource is unavailable or errors.
   React.useEffect(() => {
     if (!run || !ACTIVE.has(run.status)) return;
+
+    if (typeof EventSource !== "undefined") {
+      const es = new EventSource(api.evalRunStreamUrl(id));
+      es.onmessage = (ev) => {
+        try {
+          setRun(JSON.parse(ev.data) as EvalRun);
+          void loadResults();
+        } catch {
+          /* ignore malformed frame */
+        }
+      };
+      es.onerror = () => {
+        // Stream closed (run finished) or failed — refresh once and stop.
+        es.close();
+        void loadRun();
+        void loadResults();
+      };
+      return () => es.close();
+    }
+
     const t = setInterval(() => {
       void loadRun();
       void loadResults();
     }, 3000);
     return () => clearInterval(t);
-  }, [run, loadRun, loadResults]);
+  }, [run, id, loadRun, loadResults]);
 
   async function handleCancel() {
     if (!run) return;

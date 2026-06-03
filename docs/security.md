@@ -23,12 +23,33 @@ Every domain query is scoped by `org_id` resolved from the request principal
 (`app/deps.py`). In jwt mode, org A cannot read org B's providers, datasets,
 runs, or reports (covered by tests).
 
+## Provider endpoint SSRF guard
+Custom/Ollama providers store an `endpoint_url` passed to litellm as `api_base`.
+`app/services/url_safety.py` validates it before any request: the scheme must be
+http(s), and in production (`PROVIDER_ENDPOINT_ALLOW_PRIVATE=false`) hosts that
+resolve to private/loopback/link-local/reserved addresses (e.g. the cloud
+metadata endpoint `169.254.169.254`) are blocked. An optional
+`PROVIDER_ENDPOINT_ALLOWLIST` restricts to a fixed set of hosts. The guard runs
+in both `LLMClient` paths and both `LLMJudge` paths.
+- **Residual risk (documented):** DNS is resolved at validation time, so a
+  TOCTOU/DNS-rebind between validation and litellm's own resolution, or an HTTP
+  redirect to an internal host, is not fully covered. For hardened deployments
+  use the allowlist and/or network egress controls.
+
 ## Rate limiting
-An in-memory fixed-window limiter (`app/middleware.py`) applies a per-minute
-budget to all API calls and a stricter per-hour budget to expensive POSTs
-(eval-runs, red-team runs, synthetic generation, report generation, provider
-test). Exceeding a limit returns `429` with a `Retry-After` header. A Redis
-backend can be layered behind the same interface for multi-instance deploys.
+A fixed-window limiter (`app/middleware.py`) applies a per-minute budget to all
+API calls and a stricter per-hour budget to expensive POSTs (eval-runs, red-team
+runs, synthetic generation, report generation, provider test, pairwise compare).
+Exceeding a limit returns `429` with a `Retry-After` header. The backend is
+pluggable via `RATE_LIMIT_BACKEND`: `memory` (per-process, default) or `redis`
+(shared across replicas via `REDIS_URL`); Redis is optional and falls back to
+in-memory if unreachable.
+
+## Metrics endpoint
+`GET /metrics` exposes Prometheus counters/histograms (eval completions +
+latency by provider *type*, judge calls). No secrets, keys, or PII. It is
+unauthenticated by design (for scrapers); restrict it at the network layer in
+production if you don't want it public.
 
 ## Security headers
 API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -63,9 +84,8 @@ preview renders it inside a sandboxed `<iframe sandbox="">`.
 - **No production IdP wired** — jwt mode is a verified foundation; a real
   Supabase/Auth0 integration (refresh, JWKS rotation) is left as an extension.
 - **Local filesystem storage** — swap for S3/Supabase for multi-instance prod.
-- **Rate limiter is per-process/in-memory** — use a shared backend behind
-  multiple replicas.
-- **No automated report expiry job** — cleanup is manual (endpoint/CLI).
+- **SSRF guard is resolve-time** — see the residual-risk note above; pair with
+  the allowlist / egress controls for hardened deployments.
 - **npm advisories** — two transitive advisories in the Next.js toolchain are
   only resolvable via a breaking Next upgrade; deferred to avoid destabilizing
   the build. See the README "Known issues".

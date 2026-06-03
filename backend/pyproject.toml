@@ -20,3 +20,19 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-ra -q"
+
+# Type-checking is rolled out incrementally: the pure utility/service modules
+# below are checked strictly; the rest of the app (heavy SQLAlchemy/litellm
+# dynamism) is not yet type-clean and is excluded for now.
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+follow_imports = "silent"
+files = [
+    "app/services/url_safety.py",
+    "app/services/significance.py",
+    "app/services/pairwise.py",
+    "app/services/judge/calibration.py",
+    "app/metrics.py",
+    "app/database.py",
+]

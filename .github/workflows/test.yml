@@ -34,6 +34,9 @@ jobs:
       - name: Black (format check)
         run: black --check .
 
+      - name: Mypy (incremental — typed modules)
+        run: mypy
+
       - name: Pytest
         run: pytest
 

@@ -145,6 +145,40 @@ async def test_run_status_and_list(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_stream_terminal_run_emits_and_closes(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from sqlalchemy import select
+
+    from app.models import EvalRun
+
+    pre = await _make_prereqs(client)
+    run = (
+        await client.post(
+            RUNS,
+            json={
+                "suite_id": pre["suite"]["id"],
+                "dataset_id": pre["dataset"]["id"],
+                "provider_config_id": pre["provider"]["id"],
+            },
+        )
+    ).json()["run"]
+
+    # Mark terminal so the stream emits one event and closes without sleeping.
+    db_run = await db_session.scalar(
+        select(EvalRun).where(EvalRun.id == uuid.UUID(run["id"]))
+    )
+    db_run.status = "completed"
+    await db_session.commit()
+
+    resp = await client.get(f"{RUNS}/{run['id']}/stream")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    assert "data:" in resp.text
+    assert '"status":"completed"' in resp.text.replace(" ", "")
+
+
+@pytest.mark.asyncio
 async def test_results_pagination_and_export(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:

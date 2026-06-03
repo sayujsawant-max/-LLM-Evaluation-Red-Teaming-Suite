@@ -8,9 +8,12 @@ never returned or logged.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections.abc import AsyncGenerator
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,6 +51,10 @@ logger = get_logger("evalforge.eval_runs")
 router = APIRouter(prefix="/eval-runs", tags=["eval-runs"])
 
 ACTIVE_STATUSES = ("pending", "running")
+_TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
+# SSE stream pacing; bounded so a stuck run can't hold a connection forever.
+STREAM_INTERVAL_SECONDS = 2.0
+STREAM_MAX_TICKS = 900  # ~30 min ceiling
 
 
 async def _get_owned_run(
@@ -156,6 +163,42 @@ async def get_eval_run(
 ) -> EvalRunResponse:
     run = await _get_owned_run(run_id, db, org)
     return EvalRunResponse.model_validate(run)
+
+
+@router.get("/{run_id}/stream", summary="Stream eval run status (SSE)")
+async def stream_eval_run(
+    run_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> StreamingResponse:
+    """Server-Sent Events stream of run status until it reaches a terminal state.
+
+    Emits a ``data:`` line with the full run payload whenever it changes, then
+    closes when the run is completed/failed/cancelled (or the client
+    disconnects). Lets the UI show live progress without polling.
+    """
+    await _get_owned_run(run_id, db, org)  # auth + existence up front
+
+    async def event_stream() -> AsyncGenerator[str, None]:
+        last_payload: str | None = None
+        for _ in range(STREAM_MAX_TICKS):
+            if await request.is_disconnected():
+                break
+            # Drop identity-map caches so we observe the worker's commits.
+            db.expire_all()
+            current = await db.scalar(select(EvalRun).where(EvalRun.id == run_id))
+            if current is None:
+                break
+            payload = EvalRunResponse.model_validate(current).model_dump_json()
+            if payload != last_payload:
+                yield f"data: {payload}\n\n"
+                last_payload = payload
+            if current.status in _TERMINAL_STATUSES:
+                break
+            await asyncio.sleep(STREAM_INTERVAL_SECONDS)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @router.get(

@@ -229,6 +229,7 @@ export const api = {
       method: "POST",
     }),
   exportEvalRunUrl: (id: string) => `${API_V1}/eval-runs/${id}/export`,
+  evalRunStreamUrl: (id: string) => `${API_V1}/eval-runs/${id}/stream`,
   exportEvalRun: (id: string) =>
     request<{ run: EvalRun; results: unknown[] }>(`/eval-runs/${id}/export`),
 
