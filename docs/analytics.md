@@ -108,6 +108,19 @@ Direction rules:
 (higher better), and returns both runs' `category_breakdown`,
 `severity_breakdown`, and `top_failed_categories` for side-by-side display.
 
+### Pairwise (A vs B) comparison
+
+`POST /analytics/compare/pairwise-eval-runs?run_a_id=…&run_b_id=…&max_rows=50`
+runs an **arena-style** head-to-head: the judge picks a winner per shared row
+(position-bias-mitigated — each row is judged in both orderings, and a verdict
+that flips on swap is flagged and counted as a tie). It is a `POST` because the
+judge is called per row, and is capped at `max_rows` (1–200). The response has a
+`summary` (`wins_a`/`wins_b`/`ties`, win rates, `decisive_b_win_rate`, a
+two-sided `p_value` from the binomial test on decisive comparisons, `significant`,
+and `position_bias_count`) plus per-row `items`. The **Pairwise (A vs B)** tab on
+the `/compare` page surfaces this: win/tie stat cards, a significance panel, and a
+per-row verdict table with winner and position-bias badges.
+
 ## Limitations
 
 - Python-side aggregation loads all of an org's runs; fine for demo scale but a

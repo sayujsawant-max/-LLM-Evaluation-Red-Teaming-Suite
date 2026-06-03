@@ -908,6 +908,39 @@ export interface RedTeamRunComparison {
   metric_deltas: ComparisonMetricDelta[];
 }
 
+export type PairwiseWinner = "a" | "b" | "tie";
+
+export interface PairwiseSummary {
+  n: number;
+  wins_a: number;
+  wins_b: number;
+  ties: number;
+  win_rate_a: number | null;
+  win_rate_b: number | null;
+  tie_rate: number | null;
+  decisive_b_win_rate: number | null;
+  p_value: number | null;
+  significant: boolean;
+  position_bias_count: number;
+}
+
+export interface PairwiseItem {
+  row_index: number;
+  input: string;
+  winner: PairwiseWinner;
+  position_bias: boolean;
+  reason: string;
+}
+
+export interface PairwiseEvalRunComparison {
+  run_a_id: string;
+  run_b_id: string;
+  criterion: string;
+  compared_rows: number;
+  summary: PairwiseSummary;
+  items: PairwiseItem[];
+}
+
 export interface LeaderboardFilters {
   provider?: string;
   model?: string;

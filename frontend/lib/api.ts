@@ -47,6 +47,7 @@ import type {
   MetricTrendResponse,
   ProviderLeaderboardResponse,
   RedTeamRunComparison,
+  PairwiseEvalRunComparison,
   RiskTrendResponse,
   TrendParams,
   Baseline,
@@ -301,6 +302,16 @@ export const api = {
   compareRedteamRuns: (runAId: string, runBId: string) =>
     request<RedTeamRunComparison>(
       `/analytics/compare/redteam-runs${qs({ run_a_id: runAId, run_b_id: runBId })}`
+    ),
+  // Pairwise (A vs B) is a POST: the judge is called per shared row.
+  comparePairwiseEvalRuns: (runAId: string, runBId: string, maxRows = 50) =>
+    request<PairwiseEvalRunComparison>(
+      `/analytics/compare/pairwise-eval-runs${qs({
+        run_a_id: runAId,
+        run_b_id: runBId,
+        max_rows: maxRows,
+      })}`,
+      { method: "POST" }
     ),
 
   // ---- Baselines ----
