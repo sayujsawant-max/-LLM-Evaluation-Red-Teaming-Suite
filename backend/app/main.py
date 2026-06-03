@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import metrics
 from app.config import settings
 from app.errors import register_exception_handlers
 from app.logging_config import configure_logging, get_logger
@@ -109,6 +110,14 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": f"{prefix}/health",
         }
+
+    @app.get("/metrics", tags=["observability"], summary="Prometheus metrics")
+    async def metrics_endpoint() -> Response:
+        """Prometheus exposition. Empty body if prometheus_client isn't installed."""
+        return Response(
+            content=metrics.render_metrics(),
+            media_type=metrics.CONTENT_TYPE_LATEST,
+        )
 
     return app
 

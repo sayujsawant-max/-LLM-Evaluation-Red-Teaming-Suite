@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci",
+  "git": { "deploymentEnabled": { "main": true } },
+  "_comment": "Set NEXT_PUBLIC_API_URL in the Vercel project settings to the deployed backend URL (e.g. https://evalforge-backend.onrender.com). Root Directory must be set to 'frontend' in the Vercel project."
+}

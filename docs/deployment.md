@@ -15,6 +15,19 @@ frontend, backend, worker, and managed data services.
 | Redis | **Upstash** |
 | Storage | local disk for a demo; **Supabase Storage / S3** for production |
 
+### One-click: Render Blueprint
+
+The repo root ships [`render.yaml`](../render.yaml) — a Render Blueprint that
+provisions Postgres + Redis + the API (web) + Celery worker + beat in one go,
+runs `alembic upgrade head` as a pre-deploy step, and turns on the SSRF guard
+(`PROVIDER_ENDPOINT_ALLOW_PRIVATE=false`) and Redis-backed rate limiting in
+production. Render Dashboard → **New → Blueprint** → pick the repo, then fill the
+`sync: false` secrets (`ENCRYPTION_KEY`, `FRONTEND_URL`, `BACKEND_CORS_ORIGINS`).
+The app auto-normalizes Render's `postgres://` connection string to the async
+driver, so `DATABASE_URL` works unchanged. Pair it with the Vercel frontend
+([`frontend/vercel.json`](../frontend/vercel.json)). If you prefer to wire
+services by hand, follow the manual steps below.
+
 ## 1. Provision data services
 - Create a Postgres database → copy its connection string as
   `DATABASE_URL` (use the `postgresql+asyncpg://` driver prefix).
@@ -113,6 +126,22 @@ storage volume lives in [`docker-compose.prod.example.yml`](../docker-compose.pr
 - **`relation does not exist`** → run `alembic upgrade head`.
 - **PDF reports missing** → ensure `reportlab` installed (it's in
   `requirements.txt`); otherwise PDF is skipped gracefully.
+
+## Screenshots / demo GIFs
+
+The README references images under `docs/assets/`. Capture them against a
+running instance (local or deployed) with the Playwright helper:
+
+```bash
+cd frontend
+npx playwright install chromium                       # one-time
+BASE_URL=http://localhost:3000 node ../scripts/capture-screenshots.mjs
+```
+
+It writes a PNG per route into `docs/assets/`. See
+[`screenshots-checklist.md`](screenshots-checklist.md) for the shot list. (This
+needs a browser + a running frontend, so it can't run in the headless CI box —
+run it locally or point `BASE_URL` at the deployed Vercel URL.)
 
 ## ⚠️ Cost control for LLM calls
 Eval runs, red-team runs, and synthetic generation make **real provider API

@@ -26,9 +26,16 @@ target_metadata = Base.metadata
 
 
 def _sync_db_url() -> str:
-    """Return a sync (psycopg2) DB URL derived from the configured async URL."""
+    """Return a sync (psycopg2) DB URL derived from the configured async URL.
+
+    Also normalizes managed-host URLs (``postgres://``) that ship without a
+    driver, matching the runtime engine in ``app.database``.
+    """
     url = settings.DATABASE_URL
-    return url.replace("+asyncpg", "").replace("postgresql://", "postgresql+psycopg2://")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    url = url.replace("+asyncpg", "")
+    return url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 
 def run_migrations_offline() -> None:

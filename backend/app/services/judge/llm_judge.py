@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app import metrics
 from app.config import settings
 from app.services.judge.base import JudgeRequest, JudgeResponse
 from app.services.judge.parser import parse_judge_json
@@ -119,6 +120,7 @@ class LLMJudge:
             validate_provider_endpoint(self.endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - sanitize + fall back on any error
+            metrics.record_judge_call(ok=False)
             return self._fallback(
                 f"judge_error: {_sanitize_error(exc, self.api_key)}",
                 error=type(exc).__name__,
@@ -127,12 +129,14 @@ class LLMJudge:
         raw_text = _extract_text(response)
         parsed = parse_judge_json(raw_text)
         if parsed is None or "score" not in parsed:
+            metrics.record_judge_call(ok=False)
             return self._fallback(
                 "judge_error: could not parse a JSON score from the judge output.",
                 error="invalid_judge_output",
                 raw_response=raw_text,
             )
 
+        metrics.record_judge_call(ok=True)
         return self._build_response(request, parsed, raw_text)
 
     @staticmethod

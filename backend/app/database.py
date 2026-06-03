@@ -12,10 +12,27 @@ from sqlalchemy.ext.asyncio import (
 
 from app.config import settings
 
+
+def normalize_async_db_url(url: str) -> str:
+    """Coerce a DB URL to the async (asyncpg) driver form.
+
+    Managed hosts (Render, Heroku, Supabase) hand out ``postgres://`` or
+    ``postgresql://`` URLs with no driver; SQLAlchemy's async engine needs
+    ``postgresql+asyncpg://``. SQLite URLs are passed through unchanged.
+    """
+    if url.startswith("postgresql+") or url.startswith("sqlite"):
+        return url
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+asyncpg://", 1)
+    return url
+
+
 # A single engine per process. `pool_pre_ping` recycles dead connections so the
 # API survives Postgres restarts without a manual reconnect.
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    normalize_async_db_url(settings.DATABASE_URL),
     echo=False,
     pool_pre_ping=True,
     future=True,

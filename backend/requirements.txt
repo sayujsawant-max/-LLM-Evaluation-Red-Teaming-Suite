@@ -29,6 +29,9 @@ redis==5.2.1
 # --- Reports & exports (Phase 11). PDF rendering; degrades gracefully if absent. ---
 reportlab==4.2.5
 
+# --- Observability. Prometheus /metrics; code no-ops gracefully if absent. ---
+prometheus-client==0.21.1
+
 # --- Testing ---
 pytest==8.3.4
 pytest-asyncio==0.25.2

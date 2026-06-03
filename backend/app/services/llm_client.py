@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from app import metrics
 from app.config import settings
 from app.services.url_safety import validate_provider_endpoint
 
@@ -274,15 +275,18 @@ class LLMClient:
             validate_provider_endpoint(endpoint_url)
             response = await _acompletion(**kwargs)
         except Exception as exc:  # noqa: BLE001 - sanitize + report all failures
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            metrics.record_eval_completion(provider, ok=False, latency_ms=latency_ms)
             return LLMCompletionResult(
                 text="",
-                latency_ms=int((time.perf_counter() - start) * 1000),
+                latency_ms=latency_ms,
                 raw_provider=provider,
                 raw_model=model_string,
                 error=_sanitize_error(exc, api_key),
             )
 
         latency_ms = int((time.perf_counter() - start) * 1000)
+        metrics.record_eval_completion(provider, ok=True, latency_ms=latency_ms)
         usage = _extract_usage(response)
         return LLMCompletionResult(
             text=_extract_text(response) or "",

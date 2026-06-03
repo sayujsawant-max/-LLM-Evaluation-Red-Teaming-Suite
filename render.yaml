@@ -1,0 +1,95 @@
+# Render Blueprint — one-click deploy of the EvalForge backend stack.
+#
+# Usage:
+#   1. Push this repo to GitHub.
+#   2. Render Dashboard → New → Blueprint → pick this repo.
+#   3. Set the secret env vars marked `sync: false` (ENCRYPTION_KEY, etc.).
+#   4. After first deploy, seed demo data from the backend shell:
+#        python -m app.scripts.seed_demo
+#   5. Deploy the frontend separately on Vercel (see DEPLOY.md) and point
+#      NEXT_PUBLIC_API_URL at the backend URL Render assigns.
+#
+# The web service runs `alembic upgrade head` as a pre-deploy step, so the
+# schema is migrated before new code goes live.
+
+databases:
+  - name: evalforge-db
+    plan: free
+    databaseName: evalforge
+    user: evalforge
+
+services:
+  - type: redis
+    name: evalforge-redis
+    plan: free
+    ipAllowList: [] # internal-only (other Render services can reach it)
+
+  - type: web
+    name: evalforge-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: DATABASE_URL # postgres:// form; the app normalizes to asyncpg
+        fromDatabase:
+          name: evalforge-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: evalforge-redis
+          property: connectionString
+      - key: ENVIRONMENT
+        value: production
+      - key: ENCRYPTION_KEY # base64 32 bytes — set in dashboard
+        sync: false
+      - key: AUTH_MODE
+        value: local
+      - key: RATE_LIMIT_BACKEND
+        value: redis
+      - key: PROVIDER_ENDPOINT_ALLOW_PRIVATE
+        value: "false"
+      - key: FRONTEND_URL # set to the Vercel URL after the frontend deploys
+        sync: false
+      - key: BACKEND_CORS_ORIGINS # comma-separated; include the Vercel URL
+        sync: false
+
+  - type: worker
+    name: evalforge-worker
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A app.workers.celery_app:celery_app worker --loglevel=info
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: evalforge-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: evalforge-redis
+          property: connectionString
+      - key: ENCRYPTION_KEY
+        sync: false
+
+  - type: worker
+    name: evalforge-beat
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A app.workers.celery_app:celery_app beat --loglevel=info
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: evalforge-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: evalforge-redis
+          property: connectionString
+      - key: ENCRYPTION_KEY
+        sync: false
