@@ -377,7 +377,7 @@ EvalForge ships a red-teaming harness intended for **defensive, authorized testi
 
 ## Known issues
 
-- **npm advisories** — two transitive advisories remain in the Next.js toolchain; the only fix is a breaking `next` major upgrade, deferred to keep the build stable.
+- **npm advisories** — resolved: `next` is pinned to `15.5.19` (patched) with a `postcss >=8.5.10` override for the bundled copy; `npm audit` reports 0 vulnerabilities.
 - **Auth** — JWT mode is a verified foundation (HS256, org isolation); wiring a live IdP (JWKS rotation, refresh) is left as an extension.
 - **Rate limiter** — per-process in-memory; use a shared Redis backend behind multiple replicas.
 - **Report expiry** — cleanup is manual (endpoint/CLI); no scheduled job ships by default.

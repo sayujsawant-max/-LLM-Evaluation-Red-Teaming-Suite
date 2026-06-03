@@ -246,4 +246,4 @@ EvalForge is delivered in **12 phases**. Phases 1–9 are complete.
 **Docker / docs / GitHub**
 - `docker-compose.prod.example.yml` (baked images, one-shot migrate, persistent `report_storage` volume); backend `.dockerignore` excludes `storage`; both compose files validate. New `docs/deployment.md`, `docs/environment.md`, `docs/security.md`, `docs/demo-script.md`, `docs/screenshots-checklist.md`. New `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/*`, `.github/pull_request_template.md`. README polished to portfolio-ready. **All 12 phases complete.**
 
-**Known issues:** two transitive npm advisories in the Next.js toolchain remain (fix requires a breaking Next major upgrade — deferred); rate limiter is per-process in-memory; report expiry cleanup is manual; jwt mode is a verified foundation (no live IdP wired).
+**Known issues:** npm advisories resolved (`next` pinned to `15.5.19` + `postcss >=8.5.10` override → `npm audit` clean); rate limiter is per-process in-memory; report expiry cleanup is manual; jwt mode is a verified foundation (no live IdP wired).

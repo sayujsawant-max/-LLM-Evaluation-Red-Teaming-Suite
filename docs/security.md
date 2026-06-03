@@ -86,9 +86,9 @@ preview renders it inside a sandboxed `<iframe sandbox="">`.
 - **Local filesystem storage** — swap for S3/Supabase for multi-instance prod.
 - **SSRF guard is resolve-time** — see the residual-risk note above; pair with
   the allowlist / egress controls for hardened deployments.
-- **npm advisories** — two transitive advisories in the Next.js toolchain are
-  only resolvable via a breaking Next upgrade; deferred to avoid destabilizing
-  the build. See the README "Known issues".
+- **npm advisories** — resolved: `next` is pinned to the patched `15.5.19` and a
+  `postcss >=8.5.10` override covers Next's bundled copy; `npm audit` reports 0
+  vulnerabilities. See the README "Known issues".
 
 ## Reporting a vulnerability
 See [SECURITY.md](../SECURITY.md).
