@@ -403,6 +403,7 @@ class SyntheticDatasetGenerator:
                 "temperature": config.temperature,
                 "max_tokens": config.max_tokens,
             },
+            timeout=settings.SYNTHETIC_GENERATION_TIMEOUT_SECONDS,
         )
         if not completion.ok:
             # Sanitized by the client; raise so run_generation marks it failed.

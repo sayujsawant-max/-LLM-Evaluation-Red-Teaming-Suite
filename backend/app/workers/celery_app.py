@@ -36,3 +36,14 @@ celery_app.conf.update(
     # On Windows the prefork pool is unstable; solo keeps local dev simple.
     # (Production runs on Linux where prefork is the default.)
 )
+
+# Periodic maintenance: sweep expired report artifacts. Runs only when a beat
+# scheduler is started (`celery -A app.workers.celery_app beat`); set
+# REPORT_CLEANUP_INTERVAL_SECONDS=0 to disable.
+if settings.REPORT_CLEANUP_INTERVAL_SECONDS > 0:
+    celery_app.conf.beat_schedule = {
+        "cleanup-expired-reports": {
+            "task": "evalforge.cleanup_expired_reports",
+            "schedule": float(settings.REPORT_CLEANUP_INTERVAL_SECONDS),
+        }
+    }

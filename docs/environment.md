@@ -79,6 +79,8 @@ if absent, PDF is skipped and other formats still generate.
 | `RATE_LIMIT_ENABLED` | `true` | Master switch (in-memory; no Redis required). |
 | `RATE_LIMIT_DEFAULT_PER_MINUTE` | `120` | Per-client per-minute budget for all API calls. |
 | `RATE_LIMIT_EXPENSIVE_PER_HOUR` | `20` | Per-client per-hour budget for expensive POSTs (eval/red-team/synthetic/report/provider-test). |
+| `RATE_LIMIT_BACKEND` | `memory` | `memory` (per-process) or `redis` (shared across workers, uses `REDIS_URL`). Falls back to memory if Redis is unreachable. |
+| `REPORT_CLEANUP_INTERVAL_SECONDS` | `3600` | Interval for the Celery-beat sweep of expired report artifacts; `0` disables it (manual cleanup via endpoint/CLI still works). |
 
 ## Frontend
 | Variable | Default | Purpose |

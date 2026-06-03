@@ -230,12 +230,16 @@ class LLMClient:
         context: str | None = None,
         system_prompt: str | None = None,
         default_params: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> LLMCompletionResult:
         """Run a single completion for an eval row.
 
         On any provider error this returns a result with ``error`` set (and an
         empty ``text``) rather than raising, so the eval engine can record the
         failed row and continue. Secrets are never logged or echoed in errors.
+
+        ``timeout`` overrides the default per-call provider timeout (seconds);
+        callers such as synthetic generation supply their own budget.
         """
         params = default_params or {}
         model_string = _build_model_string(provider, model)
@@ -244,7 +248,9 @@ class LLMClient:
         kwargs: dict[str, Any] = {
             "model": model_string,
             "messages": messages,
-            "timeout": settings.EVAL_PROVIDER_TIMEOUT_SECONDS,
+            "timeout": (
+                timeout if timeout is not None else settings.EVAL_PROVIDER_TIMEOUT_SECONDS
+            ),
             "num_retries": settings.EVAL_MAX_RETRIES,
         }
         if "max_tokens" in params:

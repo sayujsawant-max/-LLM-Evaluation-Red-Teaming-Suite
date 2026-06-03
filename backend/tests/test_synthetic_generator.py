@@ -228,6 +228,23 @@ async def test_run_generation_completes_with_mocked_llm(
 
 
 @pytest.mark.asyncio
+async def test_generation_passes_timeout_budget_to_provider(
+    db_session: AsyncSession,
+) -> None:
+    """The configured generation timeout is forwarded to the LLM call."""
+    from app.config import settings
+
+    org, provider = await _seed(db_session)
+    gen = await _make_generation(db_session, org, provider)
+
+    llm = FakeLLM()
+    await SyntheticDatasetGenerator(db_session, llm_client=llm).run_generation(gen.id)
+
+    assert llm.calls, "LLM completion was never invoked"
+    assert llm.calls[0]["timeout"] == settings.SYNTHETIC_GENERATION_TIMEOUT_SECONDS
+
+
+@pytest.mark.asyncio
 async def test_run_generation_failed_provider(db_session: AsyncSession) -> None:
     org, provider = await _seed(db_session)
     gen = await _make_generation(db_session, org, provider)

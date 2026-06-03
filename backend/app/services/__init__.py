@@ -1,5 +1,6 @@
-"""Service layer (LLM client, eval engine, red-team engine).
+"""Service layer for EvalForge.
 
-Phase 1 ships interface stubs only — no real LLM calls are made. Concrete
-implementations arrive in Phases 2-7.
+Holds the provider/LLM client, eval and red-team engines, judge subsystem,
+metrics, dataset/storage helpers, analytics, synthetic generation, reports,
+baselines/CI-gates, and cleanup utilities.
 """

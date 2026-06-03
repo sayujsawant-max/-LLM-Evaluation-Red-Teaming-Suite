@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     SYNTHETIC_DEFAULT_ROWS: int = 50
     SYNTHETIC_GENERATION_TIMEOUT_SECONDS: int = 60
 
+    # --- Report retention (Phase 12). Celery-beat sweep of expired artifacts. ---
+    # 0 disables the scheduled sweep (cleanup is still available via endpoint/CLI).
+    REPORT_CLEANUP_INTERVAL_SECONDS: int = 3600
+
     # --- Auth (Phase 12). Local-dev fallback by default; JWT foundation. ---
     AUTH_MODE: str = "local"  # local | jwt
     REQUIRE_AUTH: bool = False  # in jwt mode, reject requests without a token
@@ -76,6 +80,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_DEFAULT_PER_MINUTE: int = 120
     RATE_LIMIT_EXPENSIVE_PER_HOUR: int = 20
+    # "memory" (per-process, default) or "redis" (shared across workers; uses
+    # REDIS_URL). Redis is optional — if the client/connection is unavailable the
+    # limiter logs a warning and falls back to in-memory.
+    RATE_LIMIT_BACKEND: str = "memory"
 
     # --- Frontend base URL (for demo-readiness checks + share links). ---
     FRONTEND_URL: str = "http://localhost:3000"
