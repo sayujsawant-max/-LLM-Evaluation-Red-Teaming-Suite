@@ -152,6 +152,28 @@ async def compare_eval_runs(
     return await AnalyticsService(db).compare_eval_runs(run_a, run_b)
 
 
+@router.post(
+    "/compare/pairwise-eval-runs",
+    summary="Head-to-head (A vs B) pairwise comparison of two eval runs",
+)
+async def pairwise_eval_runs(
+    run_a_id: uuid.UUID = Query(...),
+    run_b_id: uuid.UUID = Query(...),
+    max_rows: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> dict:
+    """Judge run A vs run B on shared rows (position-bias-mitigated).
+
+    Makes real judge calls per shared row, so it's capped at ``max_rows``.
+    """
+    from app.services.pairwise import PairwiseService
+
+    run_a = await _owned_eval_run(run_a_id, db, org)
+    run_b = await _owned_eval_run(run_b_id, db, org)
+    return await PairwiseService(db).compare_runs(run_a, run_b, max_rows=max_rows)
+
+
 @router.get(
     "/compare/redteam-runs",
     response_model=RedTeamRunComparisonResponse,

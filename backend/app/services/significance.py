@@ -57,6 +57,29 @@ class ProportionComparison:
         }
 
 
+def binomial_test_vs_half(
+    successes: int, n: int, alpha: float = 0.05
+) -> dict[str, object]:
+    """Normal-approx two-sided test that a proportion differs from 0.5.
+
+    Used for pairwise win-rates over decisive comparisons (ties excluded):
+    "is A's win-rate meaningfully above/below 50%, or just coin-flip noise?"
+    """
+    if n <= 0:
+        return {"n": 0, "rate": None, "z": None, "p_value": None, "significant": False}
+    rate = successes / n
+    se = math.sqrt(0.25 / n)
+    z = (rate - 0.5) / se if se else 0.0
+    p_value = 2.0 * (1.0 - _normal_cdf(abs(z)))
+    return {
+        "n": n,
+        "rate": round(rate, 4),
+        "z": round(z, 4),
+        "p_value": round(p_value, 4),
+        "significant": p_value < alpha,
+    }
+
+
 def two_proportion_test(
     successes_a: int, n_a: int, successes_b: int, n_b: int, alpha: float = 0.05
 ) -> ProportionComparison | None:

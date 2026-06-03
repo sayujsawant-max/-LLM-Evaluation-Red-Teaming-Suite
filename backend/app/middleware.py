@@ -168,6 +168,7 @@ def _expensive_paths() -> set[str]:
         f"{p}/redteam/runs",
         f"{p}/synthetic/generations",
         f"{p}/reports",
+        f"{p}/analytics/compare/pairwise-eval-runs",
     }
 
 

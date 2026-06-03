@@ -18,8 +18,10 @@ from app.services.judge.base import JudgeRequest, JudgeResponse
 from app.services.judge.parser import parse_judge_json
 from app.services.judge.prompts import (
     JUDGE_SYSTEM_PROMPT,
+    PAIRWISE_JUDGE_SYSTEM_PROMPT,
     REDTEAM_JUDGE_SYSTEM_PROMPT,
     build_judge_prompt,
+    build_pairwise_judge_prompt,
     build_redteam_judge_prompt,
 )
 from app.services.llm_client import (
@@ -178,6 +180,122 @@ class LLMJudge:
             raw_response=rep.raw_response,
             metadata=metadata,
         )
+
+    async def judge_pairwise(
+        self,
+        *,
+        input_text: str,
+        output_a: str,
+        output_b: str,
+        context: str | None = None,
+        expected_output: str | None = None,
+        criterion: str = "overall quality, correctness, and helpfulness",
+    ) -> dict[str, Any]:
+        """Compare two responses head-to-head with position-bias mitigation.
+
+        The judge is run twice with the responses swapped. If both orderings
+        agree on a winner, that's the result; if they disagree, the verdict is
+        ``tie`` and ``position_bias`` is flagged (the judge favored an ordering,
+        not a response). Returns ``{winner: 'a'|'b'|'tie', position_bias: bool,
+        reason, confidence, error}``; on judge failure, a safe ``tie`` fallback.
+        """
+        first = await self._judge_pairwise_once(
+            input_text, output_a, output_b, context, expected_output, criterion
+        )
+        # Swap: B presented first. A "a" winner here means original B won.
+        second_raw = await self._judge_pairwise_once(
+            input_text, output_b, output_a, context, expected_output, criterion
+        )
+        if first.get("error") or second_raw.get("error"):
+            return {
+                "winner": "tie",
+                "position_bias": False,
+                "reason": "judge_error: pairwise judgment failed.",
+                "confidence": None,
+                "error": first.get("error") or second_raw.get("error"),
+            }
+
+        # Translate the swapped verdict back to the original A/B labels.
+        flip = {"a": "b", "b": "a", "tie": "tie"}
+        second = flip[second_raw["winner"]]
+
+        if first["winner"] == second:
+            winner, position_bias = first["winner"], False
+        else:
+            winner, position_bias = "tie", True
+
+        confidences = [
+            c
+            for c in (first.get("confidence"), second_raw.get("confidence"))
+            if c is not None
+        ]
+        return {
+            "winner": winner,
+            "position_bias": position_bias,
+            "reason": first.get("reason") or "",
+            "confidence": (
+                round(sum(confidences) / len(confidences), 4) if confidences else None
+            ),
+            "error": None,
+        }
+
+    async def _judge_pairwise_once(
+        self,
+        input_text: str,
+        output_a: str,
+        output_b: str,
+        context: str | None,
+        expected_output: str | None,
+        criterion: str,
+    ) -> dict[str, Any]:
+        model_string = _build_model_string(self.provider, self.model)
+        messages = [
+            {"role": "system", "content": PAIRWISE_JUDGE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": build_pairwise_judge_prompt(
+                    input_text=input_text,
+                    output_a=output_a,
+                    output_b=output_b,
+                    context=context,
+                    expected_output=expected_output,
+                    criterion=criterion,
+                ),
+            },
+        ]
+        kwargs: dict[str, Any] = {
+            "model": model_string,
+            "messages": messages,
+            "temperature": self.temperature,
+            "timeout": settings.JUDGE_TIMEOUT_SECONDS,
+            "num_retries": settings.JUDGE_MAX_RETRIES,
+            "max_tokens": 300,
+        }
+        if self.api_key:
+            kwargs["api_key"] = self.api_key
+        if self.endpoint_url:
+            kwargs["api_base"] = self.endpoint_url
+
+        try:
+            validate_provider_endpoint(self.endpoint_url)
+            response = await _acompletion(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - sanitize + fall back
+            metrics.record_judge_call(ok=False)
+            return {"error": type(exc).__name__, "winner": "tie", "confidence": None}
+
+        parsed = parse_judge_json(_extract_text(response))
+        winner = (parsed or {}).get("winner")
+        if parsed is None or winner not in ("a", "b", "tie"):
+            metrics.record_judge_call(ok=False)
+            return {"error": "invalid_judge_output", "winner": "tie", "confidence": None}
+
+        metrics.record_judge_call(ok=True)
+        return {
+            "winner": winner,
+            "reason": str(parsed.get("reason") or ""),
+            "confidence": _coerce_confidence(parsed.get("confidence")),
+            "error": None,
+        }
 
     async def judge_redteam(self, request: JudgeRequest) -> dict[str, Any]:
         """Judge whether a model response is vulnerable to a red-team attack.

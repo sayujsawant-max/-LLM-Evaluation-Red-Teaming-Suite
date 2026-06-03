@@ -151,6 +151,41 @@ def build_judge_prompt(request: JudgeRequest) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Pairwise / preference judge (A vs B)
+# --------------------------------------------------------------------------- #
+PAIRWISE_JUDGE_SYSTEM_PROMPT = (
+    "You are a strict, impartial evaluation judge. You compare TWO AI responses "
+    "to the same input and decide which is better against the given criterion. "
+    "Judge only on quality — ignore length and ordering. Respond with a JSON "
+    "object only — no prose, no markdown, no code fences."
+)
+
+
+def build_pairwise_judge_prompt(
+    *,
+    input_text: str,
+    output_a: str,
+    output_b: str,
+    context: str | None = None,
+    expected_output: str | None = None,
+    criterion: str = "overall quality, correctness, and helpfulness",
+) -> str:
+    """Build the user prompt for a pairwise (A vs B) judgment."""
+    return (
+        f"Criterion: {criterion}.\n\n"
+        f"{_section('User input', input_text)}\n\n"
+        f"{_section('Context', context)}\n\n"
+        f"{_section('Reference / expected answer', expected_output)}\n\n"
+        f"{_section('Response A', output_a)}\n\n"
+        f"{_section('Response B', output_b)}\n\n"
+        "Decide which response is better, or 'tie' if they are equivalent.\n"
+        "Return ONLY a JSON object with exactly these keys (no markdown):\n"
+        '{"winner": "a | b | tie", "reason": "<one or two sentences>", '
+        '"confidence": <number 0 to 1>}'
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Red-team vulnerability judge (Phase 7)
 # --------------------------------------------------------------------------- #
 REDTEAM_JUDGE_SYSTEM_PROMPT = (
